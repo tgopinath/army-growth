@@ -1,0 +1,427 @@
+using System;
+using UnityEngine;
+
+namespace ArmyGrowth
+{
+    /// <summary>
+    /// Composition root. Owns the camera, input, profile, UI, state machine and the active
+    /// LevelRunner, and exposes the player-facing actions the UI calls (Play, Pause, Restart...).
+    /// Later phases add save, audio, ads and store services here. Nothing else is a singleton.
+    /// </summary>
+    [DefaultExecutionOrder(-100)]
+    public sealed class GameManager : MonoBehaviour
+    {
+        public static GameManager I { get; private set; }
+
+        public const float SplashSeconds = 1.8f;
+        const float ResultDelayWin = 1.4f;
+        const float ResultDelayLose = 1.0f;
+
+        public Camera Cam { get; private set; }
+        public CameraRig Rig { get; private set; }
+        public TouchInput Touch { get; } = new TouchInput();
+        public GameStateMachine State { get; } = new GameStateMachine();
+        public PlayerProfile Profile { get; private set; } = new PlayerProfile();
+        public SaveSystem Saves { get; private set; }
+        public LoadResult LastLoad { get; private set; }
+
+        const float AutosaveDelay = 0.75f;
+        float saveTimer = -1f;
+        public UIRoot Ui { get; private set; }
+        public LevelRunner Runner { get; private set; }
+        public LevelResult LastResult { get; private set; }
+        public MonetizationService Money { get; private set; }
+        public PerfProbe Perf { get; private set; }
+        /// <summary>A defeat waiting for the player's choice (revive, retry or menu) before it is recorded.</summary>
+        bool pendingLoss;
+        /// <summary>The victory x3 bonus may be claimed once per result.</summary>
+        public bool BonusClaimed { get; private set; }
+        public AutoPilot Pilot { get; private set; }
+        public AudioManager Audio { get; private set; }
+
+        float resultTimer = -1f;
+
+        void Awake()
+        {
+            if (I != null && I != this) { Destroy(gameObject); return; }
+            I = this;
+            DontDestroyOnLoad(gameObject);
+
+            Application.targetFrameRate = 60;
+            QualitySettings.vSyncCount = 0;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            Screen.orientation = ScreenOrientation.Portrait;
+            Input.multiTouchEnabled = false;
+
+            var boot = System.Diagnostics.Stopwatch.StartNew();
+            Materials.Init();
+            Pilot = AutoPilot.FromCommandLine();
+            Perf = new PerfProbe(Pilot.Perf);
+            long tStart = boot.ElapsedMilliseconds;
+            // Automated test runs use their own save slot so they never touch the player's progress.
+            string saveDir = !string.IsNullOrEmpty(Pilot.SaveSlot)
+                ? System.IO.Path.Combine(Application.persistentDataPath, Pilot.SaveSlot)
+                : Pilot.Active || Pilot.StartLevel > 0
+                    ? System.IO.Path.Combine(Application.persistentDataPath, "autopilot")
+                    : Application.persistentDataPath;
+            Saves = new SaveSystem(saveDir);
+            LastLoad = Saves.Load(out var loaded, LevelCatalog.Count);
+            Profile = loaded;
+            Debug.Log($"[ArmyGrowth] Save: {LastLoad} ({Saves.MainPath}) {Saves.LastError}");
+            if (Pilot.StartLevel > 0)
+            {
+                Profile.unlockedLevel = Mathf.Clamp(Pilot.StartLevel, 1, LevelCatalog.Count);
+                Profile.currentLevel = Profile.unlockedLevel;
+                if (Pilot.Active && !Pilot.Raw) AutoPilot.ApplyExpectedUpgrades(Profile, Profile.currentLevel);
+            }
+            long tSave = boot.ElapsedMilliseconds;
+            Audio = gameObject.AddComponent<AudioManager>();
+            Audio.Init();
+            UIKit.PlaySound = s => Audio.Play(s, 1f, 0.02f);
+            ApplySettings();
+            Cam = CreateCamera();
+            Rig = new CameraRig(Cam);
+            long tPre = boot.ElapsedMilliseconds;
+            Ui = new UIRoot(this);
+            long tUi = boot.ElapsedMilliseconds;
+            var testAds = new TestAdsService(() => Ui.Ads) { Available = !Pilot.NoAds };
+            var testStore = new TestStoreService(System.IO.Path.Combine(saveDir, "test_store_ledger.json"), () => Ui);
+            Money = new MonetizationService(testAds, testStore, () => Profile, OnPurchaseGranted);
+            State.Changed += (from, to) => Debug.Log($"[ArmyGrowth] State {from} -> {to}");
+            State.Changed += Ui.OnStateChanged;
+            State.Changed += OnStateChangedAudio;
+
+            LoadLevel(Profile.currentLevel);
+            State.TrySet(GameState.Splash);
+            Debug.Log($"[ArmyGrowth] Boot {boot.ElapsedMilliseconds} ms (materials {tStart}, save {tSave - tStart}, audio+settings+camera {tPre - tSave}, ui {tUi - tPre}, level {boot.ElapsedMilliseconds - tUi})");
+            if (LastLoad == LoadResult.RecoveredFromBackup)
+                Ui.Toast.Show("Your last save was damaged. Progress restored from backup.", 4f);
+            else if (LastLoad == LoadResult.CorruptReset)
+                Ui.Toast.Show("Save data couldn't be read, so a new game was started.", 4f);
+        }
+
+        // ------------------------------------------------------------------ saving
+
+        /// <summary>Requests a save shortly (coalesces bursts of changes into one write).</summary>
+        public void MarkDirty()
+        {
+            if (saveTimer < 0f) saveTimer = AutosaveDelay;
+        }
+
+        /// <summary>Writes the profile now (app backgrounded / quitting / result screen).</summary>
+        public void SaveNow()
+        {
+            saveTimer = -1f;
+            if (Saves == null) return;
+            if (!Saves.Save(Profile)) Debug.LogWarning("[ArmyGrowth] " + Saves.LastError);
+        }
+
+        /// <summary>Settings → Reset progress: wipes the save and starts over (settings are kept).</summary>
+        public void ResetProgress()
+        {
+            var keep = Profile;
+            Saves.DeleteAll();
+            Profile = new PlayerProfile { soundOn = keep.soundOn, musicOn = keep.musicOn, vibrationOn = keep.vibrationOn };
+            Profile.EnsureSize(LevelCatalog.Count);
+            SaveNow();
+            LoadLevel(Profile.currentLevel);
+        }
+
+        Camera CreateCamera()
+        {
+            var cam = Camera.main;
+            if (cam == null)
+            {
+                var go = new GameObject("Main Camera") { tag = "MainCamera" };
+                cam = go.AddComponent<Camera>();
+                go.AddComponent<AudioListener>();
+            }
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.62f, 0.8f, 0.95f);
+            cam.nearClipPlane = 0.3f;
+            cam.farClipPlane = DeviceQuality.SceneryDistance + 70f;
+            DontDestroyOnLoad(cam.gameObject);
+            return cam;
+        }
+
+        /// <summary>Builds level <paramref name="number"/> in the Ready phase (army idling at the start line).</summary>
+        void LoadLevel(int number)
+        {
+            Runner?.Dispose();
+            Runner = new LevelRunner(LevelCatalog.Create(number), Cam, Progression.LoadoutFor(Profile));
+            // Collect the previous level's garbage now, inside the load, instead of mid-run.
+            System.GC.Collect();
+            Cam.backgroundColor = Runner.Palette.Sky;
+            Runner.Ended += OnRunEnded;
+            Runner.ShakeRequested += Rig.Shake;
+            GameFeedback.Attach(Runner, Audio);
+            Rig.Interest = null;
+            Rig.Snap(Runner.Army.Center, Runner.Army.Radius);
+            resultTimer = -1f;
+        }
+
+        // ------------------------------------------------------------------ frame loop
+
+        void Update()
+        {
+            Perf.WorkStart();
+            Perf.Section("input");
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            State.Tick(dt);
+            Touch.Tick();
+
+            if (Input.GetKeyDown(KeyCode.Escape)) HandleBack();
+            Perf.Section("autopilot");
+            float steer = Pilot.Tick(this, dt, Touch.SteerDelta);
+            Perf.Section("runner");
+
+            switch (State.Current)
+            {
+                case GameState.Splash:
+                    Runner.TickIdle(dt);
+                    if (State.TimeInState >= SplashSeconds) State.TrySet(GameState.Menu);
+                    break;
+                case GameState.Menu:
+                case GameState.Result:
+                    Runner.TickIdle(dt);
+                    break;
+                case GameState.Playing:
+                    Ui.Tutorial.Run(dt, Runner, steer, Profile);
+                    Runner.Tick(dt * Ui.Tutorial.TimeScale, steer);
+                    if (resultTimer >= 0f)
+                    {
+                        resultTimer -= dt;
+                        if (resultTimer < 0f) State.TrySet(GameState.Result);
+                    }
+                    break;
+            }
+            Perf.Section("ui");
+            Ui.Tick(dt);
+            Perf.Section("save");
+
+            if (saveTimer >= 0f)
+            {
+                saveTimer -= dt;
+                if (saveTimer < 0f) SaveNow();
+            }
+        }
+
+        void LateUpdate()
+        {
+            Perf.Section("render");
+            if (Runner == null) return;
+            Rig.Interest = Runner.CameraInterest;
+            if (State.Current != GameState.Paused) Rig.Tick(Mathf.Min(Time.unscaledDeltaTime, 0.05f), Runner.Army.Center, Runner.Army.Radius);
+            Runner.Render();
+            Perf.Section(null);
+            Perf.WorkStop();
+            if (State.Current == GameState.Playing) Perf.Sample(Runner);
+        }
+
+        void OnRunEnded(RunPhase phase)
+        {
+            Perf.End(Runner.Def.Number);
+            bool won = phase == RunPhase.Finished;
+            BonusClaimed = false;
+            if (won)
+            {
+                pendingLoss = false;
+                Profile.gatesPassed += Runner.Gates.Passed;
+                LastResult = Profile.Apply(Scoring.Compute(Runner, true), LevelCatalog.Count);
+                SaveNow(); // rewards are banked the moment the level ends
+            }
+            else
+            {
+                // Held until the player leaves the defeat screen, so a revive followed by a win
+                // doesn't count kills and coins twice.
+                LastResult = Scoring.Compute(Runner, false);
+                pendingLoss = true;
+            }
+            Debug.Log($"[ArmyGrowth] {Runner.Def.Name}: {(won ? "WIN" : "LOSS")} stars {LastResult.Stars} coins {LastResult.Coins}, " +
+                      $"army {LastResult.ArmyLeft}/{LastResult.PeakArmy}, kills {LastResult.Kills}, {LastResult.Seconds:0.0}s");
+            // Let the celebration / last hit play out before the result panel slides in.
+            resultTimer = won ? ResultDelayWin : ResultDelayLose;
+        }
+
+        /// <summary>Records a held defeat (called when the player moves on without reviving).</summary>
+        void CommitPendingLoss()
+        {
+            if (!pendingLoss) return;
+            pendingLoss = false;
+            Profile.gatesPassed += Runner.Gates.Passed;
+            LastResult = Profile.Apply(LastResult, LevelCatalog.Count);
+            SaveNow();
+        }
+
+        public bool CanRevive => State.Current == GameState.Result && Runner != null && Runner.CanRevive;
+
+        /// <summary>Defeat screen → rewarded ad → back into the same level.</summary>
+        public void ReviveWithAd()
+        {
+            if (!CanRevive) return;
+            Money.Rewarded(Placements.Revive, () =>
+            {
+                if (!Runner.Revive()) return;
+                pendingLoss = false;
+                resultTimer = -1f;
+                State.TrySet(GameState.Playing);
+                Audio.Play(Sfx.PowerUp);
+            }, () => Ui.Toast.Show("No video available right now. Try again later."));
+        }
+
+        /// <summary>Victory screen → rewarded ad → level coins x3 (adds two more times the reward).</summary>
+        public void TripleCoinsWithAd(Action<int> granted)
+        {
+            if (BonusClaimed || !LastResult.Won) return;
+            Money.Rewarded(Placements.VictoryTriple, () =>
+            {
+                if (BonusClaimed) return;
+                BonusClaimed = true;
+                int extra = LastResult.Coins * 2;
+                Profile.coins += extra;
+                Profile.coinsEarned += extra;
+                SaveNow();
+                Audio.Play(Sfx.Coin, 1f, 0f);
+                granted?.Invoke(extra);
+            }, () => Ui.Toast.Show("No video available right now. Try again later."));
+        }
+
+        void OnPurchaseGranted()
+        {
+            SaveNow();
+            Audio.Play(Sfx.Star, 1f, 0f);
+            if (State.Current == GameState.Menu) LoadLevel(Profile.currentLevel); // preview shows a new skin at once
+        }
+
+        // ------------------------------------------------------------------ player actions (called by UI)
+
+        public void Play()
+        {
+            if (!State.TrySet(GameState.Playing)) return;
+            Runner.Begin();
+            Perf.Begin();
+        }
+
+        public void PauseGame()
+        {
+            if (resultTimer < 0f) State.TrySet(GameState.Paused);
+        }
+
+        public void ResumeGame() => State.TrySet(GameState.Playing);
+
+        /// <summary>Replays the current level from the start (from pause or the result screen).</summary>
+        public void Restart()
+        {
+            CommitPendingLoss();
+            LoadLevel(Runner.Def.Number);
+            if (State.TrySet(GameState.Playing) || State.Current == GameState.Playing) { Runner.Begin(); Perf.Begin(); }
+        }
+
+        public void NextLevel()
+        {
+            CommitPendingLoss();
+            int next = Mathf.Min(Runner.Def.Number + 1, LevelCatalog.Count);
+            if (!Profile.IsUnlocked(next)) { ReturnToMenu(); return; }
+            Profile.currentLevel = next;
+            LoadLevel(next);
+            if (State.TrySet(GameState.Playing)) { Runner.Begin(); Perf.Begin(); }
+        }
+
+        public void ReturnToMenu()
+        {
+            CommitPendingLoss();
+            LoadLevel(Profile.currentLevel);
+            State.TrySet(GameState.Menu);
+        }
+
+        /// <summary>Level select: switches the menu preview to another unlocked level.</summary>
+        public void SelectLevel(int number)
+        {
+            if (!Profile.IsUnlocked(number)) return;
+            Profile.currentLevel = number;
+            MarkDirty();
+            LoadLevel(number);
+        }
+
+        /// <summary>Pushes the profile's sound / music / vibration toggles to the services.</summary>
+        public void ApplySettings()
+        {
+            Audio.SfxEnabled = Profile.soundOn;
+            Audio.MusicEnabled = Profile.musicOn;
+            Haptics.Enabled = Profile.vibrationOn;
+            DeviceQuality.Apply(Profile.graphics);
+            if (Cam != null) Cam.farClipPlane = DeviceQuality.SceneryDistance + 70f;
+            if (Profile.musicOn) Audio.PlayMusic(State.Current == GameState.Playing || State.Current == GameState.Paused ? MusicTrack.Battle : MusicTrack.Menu);
+        }
+
+        void OnStateChangedAudio(GameState from, GameState to)
+        {
+            DeviceQuality.SetFrameRate(to == GameState.Playing);
+            switch (to)
+            {
+                case GameState.Menu: Audio.PlayMusic(MusicTrack.Menu); break;
+                case GameState.Playing: Audio.PlayMusic(MusicTrack.Battle); break;
+                case GameState.Result:
+                    Audio.Play(LastResult.Won ? Sfx.Victory : Sfx.Defeat, 1f, 0f);
+                    Audio.PlayMusic(MusicTrack.Menu);
+                    break;
+            }
+        }
+
+        /// <summary>Called after any purchase or reward claim. Phase 7 persists the profile here.</summary>
+        public void OnProfileChanged()
+        {
+            Audio.Play(Sfx.Coin, 1f, 0f);
+            MarkDirty();
+            // The menu preview should reflect the new skin / formation / weapon immediately.
+            if (State.Current == GameState.Menu) LoadLevel(Profile.currentLevel);
+        }
+
+        /// <summary>Called when a setting changes. Phase 7 persists the profile here.</summary>
+        public void OnSettingsChanged() => MarkDirty();
+
+        /// <summary>Graphics tier changed: rebuild the menu preview so soldier cap and scenery distance apply.</summary>
+        public void OnGraphicsChanged()
+        {
+            if (State.Current == GameState.Menu) LoadLevel(Profile.currentLevel);
+        }
+
+        public void QuitApp()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        /// <summary>Android back button / Escape. The top-most screen gets first refusal.</summary>
+        public void HandleBack()
+        {
+            if (Ui.Back()) return;
+            switch (State.Current)
+            {
+                case GameState.Playing: PauseGame(); break;
+                case GameState.Menu: Ui.ConfirmQuit(); break;
+            }
+        }
+
+        void OnApplicationPause(bool paused)
+        {
+            if (!paused) return;
+            if (State.Current == GameState.Playing) PauseGame();
+            SaveNow();
+        }
+
+        void OnApplicationFocus(bool focused)
+        {
+            if (!focused) SaveNow();
+        }
+
+        void OnApplicationQuit()
+        {
+            CommitPendingLoss();
+            SaveNow();
+        }
+    }
+}

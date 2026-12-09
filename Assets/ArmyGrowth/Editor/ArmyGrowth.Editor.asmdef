@@ -1,0 +1,8 @@
+{
+  "name": "ArmyGrowth.Editor",
+  "rootNamespace": "ArmyGrowth.EditorTools",
+  "references": ["ArmyGrowth.Runtime"],
+  "includePlatforms": ["Editor"],
+  "excludePlatforms": [],
+  "autoReferenced": false
+}
