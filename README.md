@@ -19,7 +19,7 @@ Development runs in ten phases. Each phase ends with run, test and fix.
 | 7 | Crash-safe local save, autosave, reset, fully offline | Done, tested |
 | 8 | Rewarded ×3 / revive / daily ×2, paced interstitials, Remove Ads, premium skins (test providers; SDK swap documented) | Done, tested |
 | 9 | Profiling, hitch/GC fixes, device quality tiers, battery frame cap | Done, tested ([report](Docs/PERFORMANCE.md)) |
-| 10 | Testing docs, signed APK and AAB | – |
+| 10 | Ads off (coin revive), icon and splash, release signing, store listing, privacy policy, APK/AAB | In progress |
 
 ## Requirements
 
@@ -37,6 +37,7 @@ Development runs in ten phases. Each phase ends with run, test and fix.
 ```bash
 ./build_apk.sh      # → Builds/Android/ArmyGrowth.apk
 ./run_tests.sh      # EditMode tests → Builds/test-results.xml
+./build_aab.sh      # Play Store bundle → Builds/Android/ArmyGrowth.aab (see Docs/RELEASE.md for signing)
 ```
 
 Development helpers:

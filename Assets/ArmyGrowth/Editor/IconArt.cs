@@ -20,6 +20,32 @@ namespace ArmyGrowth.EditorTools
         static readonly Color HelmetShade = new Color(0.08f, 0.38f, 0.75f);
         static readonly Color Skin = new Color(0.98f, 0.8f, 0.66f);
         static readonly Color Body = new Color(0.86f, 0.88f, 0.92f);
+        static readonly Color EyeColor = new Color(0.12f, 0.14f, 0.2f);
+
+        /// <summary>Five-pointed star around (0.5, 0.62), outer radius 0.235, inner 0.095 (in art space).</summary>
+        static readonly Vector2[] StarPoints = MakeStar(new Vector2(0.5f, 0.62f), 0.235f, 0.095f);
+
+        static Vector2[] MakeStar(Vector2 c, float outer, float inner)
+        {
+            var pts = new Vector2[10];
+            for (int i = 0; i < 10; i++)
+            {
+                float r = i % 2 == 0 ? outer : inner;
+                float a = Mathf.PI * 0.5f + i * Mathf.PI / 5f;
+                pts[i] = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+            }
+            return pts;
+        }
+
+        static bool InPolygon(Vector2 p, Vector2[] poly)
+        {
+            bool inside = false;
+            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+                if ((poly[i].y > p.y) != (poly[j].y > p.y) &&
+                    p.x < (poly[j].x - poly[i].x) * (p.y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x)
+                    inside = !inside;
+            return inside;
+        }
 
         public static Color32[] Render(int size, Layer layer)
         {
@@ -52,17 +78,18 @@ namespace ArmyGrowth.EditorTools
             var sc = new Vector2(0.5f, 0.62f);
             float d = Vector2.Distance(new Vector2(fu, fv), sc);
             if (Mathf.Abs(d - 0.27f) < 0.028f) c = Opaque(Color.white);
-            if (Star(fu, fv, sc, 0.235f, 0.1f)) c = Opaque(fv > sc.y ? Gold : Color.Lerp(Gold, GoldEdge, 0.5f));
+            if (InPolygon(new Vector2(fu, fv), StarPoints)) c = Opaque(fv > sc.y + 0.02f ? Gold : Color.Lerp(Gold, GoldEdge, 0.55f));
 
             for (int i = 0; i < 3; i++)
             {
                 float cx = 0.24f + i * 0.26f, cy = 0.22f;
                 float s = i == 1 ? 1.15f : 1f;
                 var p = new Vector2((fu - cx) / s, (fv - cy) / s);
-                if (p.y < 0.02f && p.y > -0.17f && Mathf.Abs(p.x) < 0.11f - p.y * 0.15f) c = Opaque(Body);
-                if (p.sqrMagnitude < 0.085f * 0.085f) c = Opaque(Skin);
-                if (p.y > 0.005f && p.sqrMagnitude < 0.1f * 0.1f) c = Opaque(p.x < -0.03f ? HelmetShade : Helmet);
-                if (Mathf.Abs(p.y - 0.005f) < 0.018f && Mathf.Abs(p.x) < 0.115f) c = Opaque(HelmetShade);
+                if (p.y < -0.06f && p.y > -0.2f && Mathf.Abs(p.x) < 0.1f - (p.y + 0.06f) * 0.5f) c = Opaque(Body);            // shoulders
+                if (p.sqrMagnitude < 0.078f * 0.078f) c = Opaque(Skin);                                                       // face
+                if (p.y > 0.0f && p.sqrMagnitude < 0.095f * 0.095f) c = Opaque(p.x < -0.035f ? HelmetShade : Helmet);       // helmet dome
+                if (Mathf.Abs(p.y - 0.0f) < 0.016f && Mathf.Abs(p.x) < 0.108f) c = Opaque(HelmetShade);                      // brim
+                if (Mathf.Abs(p.y + 0.03f) < 0.013f && Mathf.Abs(Mathf.Abs(p.x) - 0.03f) < 0.011f) c = Opaque(EyeColor);     // eyes
             }
             return c;
         }
@@ -80,16 +107,6 @@ namespace ArmyGrowth.EditorTools
         {
             c.a = 1f;
             return c;
-        }
-
-        static bool Star(float u, float v, Vector2 c, float outer, float inner)
-        {
-            var p = new Vector2(u - c.x, v - c.y);
-            float ang = Mathf.Atan2(p.y, p.x) - Mathf.PI * 0.5f;
-            float seg = Mathf.PI * 2f / 5f;
-            float a = Mathf.Repeat(ang + seg * 0.5f, seg) - seg * 0.5f; // angle from the nearest tip
-            float r = Mathf.Lerp(outer, inner, Mathf.Abs(a) / (seg * 0.5f));
-            return p.magnitude < r;
         }
 
         public static Texture2D ToTexture(Color32[] px, int size)

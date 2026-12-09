@@ -11,6 +11,7 @@ namespace ArmyGrowth
     ///                      and moves on to the next level after each result
     ///   -ag-levels K       stop after K levels (default 1)
     ///   -ag-shots DIR      save a screenshot every 3 s and at each result into DIR
+    ///   -ag-shot-scale N   capture screenshots at N x the window size (store art: 540x960 x2 = 1080x1920)
     ///   -ag-quit           quit when done
     ///   -ag-slot NAME      use a separate save folder NAME (persistence tests)
     ///   -ag-ads            exercise ad flows: x3 coins after wins, revive after defeats
@@ -42,6 +43,7 @@ namespace ArmyGrowth
         public bool Between { get; private set; }
         /// <summary>-ag-perf: record performance counters and log a summary per level.</summary>
         public bool Perf { get; private set; }
+        int shotScale = 1;
         bool adActionTaken;
 
         public AutoPilot(string[] args)
@@ -63,6 +65,7 @@ namespace ArmyGrowth
                     case "-ag-raw": Raw = true; break;
                     case "-ag-between": Between = true; break;
                     case "-ag-perf": Perf = true; break;
+                    case "-ag-shot-scale": if (i + 1 < args.Length && int.TryParse(args[i + 1], out int sc)) shotScale = Mathf.Clamp(sc, 1, 4); break;
                 }
             }
             if (!string.IsNullOrEmpty(shotDir)) Directory.CreateDirectory(shotDir);
@@ -203,7 +206,7 @@ namespace ArmyGrowth
             shotTimer = 0f;
             var r = gm.Runner;
             string tag = r != null ? $"L{r.Def.Number:00}_{gm.State.Current}" : gm.State.Current.ToString();
-            ScreenCapture.CaptureScreenshot(Path.Combine(shotDir, $"{shotIndex++:000}_{tag}.png"));
+            ScreenCapture.CaptureScreenshot(Path.Combine(shotDir, $"{shotIndex++:000}_{tag}.png"), shotScale);
         }
     }
 }

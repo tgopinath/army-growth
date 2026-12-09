@@ -1,5 +1,7 @@
 # Monetisation
 
+> **Current shipping configuration: ads are OFF** (`GameConfig.AdsEnabled = false`), by the owner's decision. No rewarded or interstitial ads are shown, and the shop doesn't offer Remove Ads. Revive costs coins (`15 + 4 × level`, always less than a win pays). The ad code below stays in the project, dormant. Turn it on only with the owner's explicit go-ahead.
+
 All monetisation goes through two interfaces, so the game code never touches an ad or store SDK directly.
 
 | Interface | Test implementation (current) | Production options |
