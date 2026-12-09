@@ -9,6 +9,7 @@
 | Suite | Covers |
 |---|---|
 | Phase1CoreTests | State machine flow and illegal transitions, weapon/enemy tables, cost curves |
+| Phase10ReleaseTests | Ads switch off for shipping; with ads off nothing ad-related is ever shown, and the game always moves on; purchases still work; revive cost grows and is always below a win's pay; release version; icon opaque and colourful; adaptive foreground inside the launcher safe zone |
 | Phase9PerformanceTests | Device classification table, tier budgets ordered, low tier draws fewer soldiers without changing the real count, graphics setting persists, heavy simulation step under 4 ms/frame |
 | Phase8MonetizationTests | Interstitial policy table; pacing in sequence; Remove Ads stops interstitials; rewarded pays only when completed and never shows without fill; daily ×2; purchases grant entitlements, declines grant nothing, grants are idempotent, restore re-grants only missing items; premium skins can't be bought with coins |
 | Phase7SaveTests | Fresh launch; full round trip; backup rotation; truncated and edited files recover from backup; both files broken → fresh without throwing; newer-version saves never overwritten; reset; old saves upgraded; checksum; clock-rollback guard |
@@ -155,3 +156,54 @@ Verified on the macOS build with the autopilot:
 | 3 | NEXT LEVEL repeatedly | Short load, no hitch a second into the next level |
 | 4 | Leave the app on the menu for 5 minutes | Device stays cool (menu runs at 30 fps) |
 | 5 | Lose, revive, lose again | The defeat panel has no empty gap where the revive button was |
+
+## Phase 10: release verification
+
+### Done in this session
+
+| Check | Result |
+|---|---|
+| EditMode suite | **210 / 210** passing |
+| Android APK build (IL2CPP, arm64 + armv7) | Succeeded, 27.5 MB, 6 min |
+| APK manifest | `com.baniantreee.armygrowth`, 1.0.0 (1), target SDK 36, permissions: VIBRATE only |
+| Install + cold launch on an Android 16 emulator | `Status: ok`, 4.7 s to first frame, no crashes or exceptions in logcat |
+| Ads | `GameConfig.AdsEnabled = false`: no ad buttons, breaks or Remove Ads |
+| Android App Bundle | Succeeded, 27.4 MB (debug-signed until the upload key is set) |
+| Regression autoplay (macOS) | Levels 1–3, 10 (boss) and 22 won; no exceptions; saves OK |
+| Coin revive | Level 30 defeat → revive for 135 coins → boss fight resumes; final coins 500 − 135 + 89 = 454 (exact) |
+| Store screenshots | 7 × 1080×1920 in `Docs/StoreScreenshots` |
+| Not yet seen | The game rendering on the Android emulator: another session's app was in front. Do check 2 of the device plan on a phone |
+
+### Device test plan (before the Play upload)
+
+Run on at least one **low-end** phone (≤ 3 GB RAM: Low tier) and one **mid/high** phone.
+
+| # | Area | Check |
+|---|---|---|
+| 1 | Install | Launcher shows the adaptive icon (star + soldiers) in round, squircle and square masks |
+| 2 | Launch | Navy Unity splash with the emblem, then the game splash, then the menu in under 5 s; no black frames |
+| 3 | Onboarding | First run: drag hint, gate tip with slow motion, combat tip; never shown again |
+| 4 | Controls | One-finger drag steers smoothly; taps on HUD buttons don't steer |
+| 5 | Notch / gesture bar | No UI under the cut-out or the home indicator |
+| 6 | Levels 1–10 | Gates, recruits, waves, obstacles, the boss on 5 and 10, runway bonus, results |
+| 7 | Defeat | "REVIVE · N COINS" when affordable ("NEED N COINS" otherwise); revive resumes the level; there is no ad button anywhere |
+| 8 | Shop | Upgrades, weapons, skins and formations purchasable; the premium skins open the test-store dialog (see RELEASE.md §4.6) |
+| 9 | Daily / Awards | Claim works once per day; achievements claim once |
+| 10 | Settings | Sound, music, vibration and graphics take effect; Reset progress asks first |
+| 11 | Back button | Pause in play, close screens, quit dialog on the menu |
+| 12 | Interruptions | Home → return: paused, progress kept. Phone call / notification shade: no crash |
+| 13 | Kill and relaunch | Progress restored |
+| 14 | Airplane mode | Everything works |
+| 15 | Performance | Steady 60 fps in levels 40–50 on mid phones; the Low tier is smooth on low-end ones; the phone stays cool on the menu (30 fps) |
+| 16 | Battery | 20 minutes of play: no abnormal drain or heat |
+
+### Release checklist
+
+- [ ] All device-plan checks pass on two phones
+- [ ] Upload keystore created and backed up (RELEASE.md §2)
+- [ ] `./build_aab.sh` with `AG_KEYSTORE*` set → log shows "Signing with release key"
+- [ ] Premium skins: Play Billing adapter added, **or** skins removed
+- [ ] Privacy policy hosted, support e-mail filled in
+- [ ] Store listing, screenshots, feature graphic uploaded
+- [ ] Content rating and data-safety forms submitted
+- [ ] Internal testing track → closed → production

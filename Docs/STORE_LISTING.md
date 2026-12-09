@@ -44,7 +44,7 @@ Lead a tiny squad down the battlefield and turn it into an unstoppable army!
 |---|---|---|
 | App icon | 512×512 | `Assets/ArmyGrowth/Art/Icons/Icon_Full.png` (1024, downscale) |
 | Feature graphic | 1024×500 | To make: icon art + wordmark over a battlefield screenshot |
-| Phone screenshots | 1080×1920 (2–8) | Captured by the autopilot (see RELEASE.md §5) |
+| Phone screenshots | 1080×1920 | `Docs/StoreScreenshots/01_menu … 07_victory.png` (ready to upload) |
 
 ## Data safety form
 

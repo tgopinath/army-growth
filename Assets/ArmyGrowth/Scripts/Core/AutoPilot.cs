@@ -11,6 +11,7 @@ namespace ArmyGrowth
     ///                      and moves on to the next level after each result
     ///   -ag-levels K       stop after K levels (default 1)
     ///   -ag-shots DIR      save a screenshot every 3 s and at each result into DIR
+    ///   -ag-coins N        start the test profile with N coins (e.g. to test buying a revive)
     ///   -ag-shot-scale N   capture screenshots at N x the window size (store art: 540x960 x2 = 1080x1920)
     ///   -ag-quit           quit when done
     ///   -ag-slot NAME      use a separate save folder NAME (persistence tests)
@@ -44,6 +45,8 @@ namespace ArmyGrowth
         /// <summary>-ag-perf: record performance counters and log a summary per level.</summary>
         public bool Perf { get; private set; }
         int shotScale = 1;
+        /// <summary>-ag-coins N: coins granted to the test profile at start.</summary>
+        public int StartCoins { get; private set; }
         bool adActionTaken;
 
         public AutoPilot(string[] args)
@@ -65,10 +68,16 @@ namespace ArmyGrowth
                     case "-ag-raw": Raw = true; break;
                     case "-ag-between": Between = true; break;
                     case "-ag-perf": Perf = true; break;
+                    case "-ag-coins": if (i + 1 < args.Length && int.TryParse(args[i + 1], out int coins)) StartCoins = Mathf.Max(0, coins); break;
                     case "-ag-shot-scale": if (i + 1 < args.Length && int.TryParse(args[i + 1], out int sc)) shotScale = Mathf.Clamp(sc, 1, 4); break;
                 }
             }
-            if (!string.IsNullOrEmpty(shotDir)) Directory.CreateDirectory(shotDir);
+            if (!string.IsNullOrEmpty(shotDir))
+            {
+                // Absolute: ScreenCapture resolves relative paths differently from System.IO.
+                shotDir = Path.GetFullPath(shotDir);
+                Directory.CreateDirectory(shotDir);
+            }
             // Keep simulating when the window isn't focused (automated runs launch in the background).
             if (Active || shotDir != null) Application.runInBackground = true;
         }

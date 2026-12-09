@@ -56,7 +56,7 @@ Build the Mac dev player (`ProjectSetup.BuildMacCommandLine`), then:
 
 ```bash
 "Builds/Mac/ArmyGrowth.app/Contents/MacOS/Army Growth" -screen-width 540 -screen-height 960 -screen-fullscreen 0 \
-  -ag-slot shots -ag-level 22 -ag-autoplay -ag-levels 1 -ag-shots Exports/StoreScreenshots -ag-shot-scale 2 -ag-quit
+  -ag-slot shots -ag-level 22 -ag-autoplay -ag-levels 1 -ag-shots "$PWD/Exports/StoreScreenshots" -ag-shot-scale 2 -ag-quit
 ```
 
-This writes 1080×1920 PNGs. Pick 4–8: menu, gates, combat, boss, victory.
+Use absolute paths: the Mac player resolves relative paths from `Builds/Mac`. This writes 1080×1920 PNGs. Pick 4–8: menu, gates, combat, boss, victory.

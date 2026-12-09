@@ -73,6 +73,7 @@ namespace ArmyGrowth
                 Profile.unlockedLevel = Mathf.Clamp(Pilot.StartLevel, 1, LevelCatalog.Count);
                 Profile.currentLevel = Profile.unlockedLevel;
                 if (Pilot.Active && !Pilot.Raw) AutoPilot.ApplyExpectedUpgrades(Profile, Profile.currentLevel);
+                if (Pilot.StartCoins > 0) Profile.coins = Pilot.StartCoins;
             }
             long tSave = boot.ElapsedMilliseconds;
             Audio = gameObject.AddComponent<AudioManager>();

@@ -19,7 +19,7 @@ Development runs in ten phases. Each phase ends with run, test and fix.
 | 7 | Crash-safe local save, autosave, reset, fully offline | Done, tested |
 | 8 | Rewarded ×3 / revive / daily ×2, paced interstitials, Remove Ads, premium skins (test providers; SDK swap documented) | Done, tested |
 | 9 | Profiling, hitch/GC fixes, device quality tiers, battery frame cap | Done, tested ([report](Docs/PERFORMANCE.md)) |
-| 10 | Ads off (coin revive), icon and splash, release signing, store listing, privacy policy, APK/AAB | In progress |
+| 10 | Ads off (coin revive), icon and splash, release signing, store listing and screenshots, privacy policy, APK + AAB | Done, tested (awaiting your upload key) |
 
 ## Requirements
 
