@@ -53,7 +53,17 @@ namespace ArmyGrowth
     /// <summary>All gameplay tuning in one place so balance changes never touch system code.</summary>
     public static class GameConfig
     {
-        public const string Version = "0.1.0";
+        public const string Version = "1.0.0";
+
+        /// <summary>
+        /// Master switch for advertising. Off: no rewarded or interstitial ads anywhere, no Remove Ads
+        /// product, and revive is bought with coins. The ad code stays in the project, dormant, until
+        /// the owner decides to turn it on.
+        /// </summary>
+        public static readonly bool AdsEnabled = false;
+
+        /// <summary>Coins to revive once after a defeat when ads are off (scales with level, always below a win's pay).</summary>
+        public static int ReviveCost(int level) => 15 + 4 * Mathf.Max(1, level);
 
         // World
         public const float RoadHalfWidth = 5f;

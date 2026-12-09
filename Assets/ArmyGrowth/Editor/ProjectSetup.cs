@@ -34,8 +34,61 @@ namespace ArmyGrowth.EditorTools
             ConfigureGraphics();
             EnsureMaterials();
             EnsureScene();
+            EnsureIconsAndSplash();
             AssetDatabase.SaveAssets();
             Debug.Log("[ArmyGrowth] Project setup complete.");
+        }
+
+        // ------------------------------------------------------------------ icon and splash
+
+        const string IconFolder = "Assets/ArmyGrowth/Art/Icons";
+
+        /// <summary>Generates the icon PNGs (if missing), assigns the default and Android adaptive icons, and brands the splash.</summary>
+        static void EnsureIconsAndSplash()
+        {
+            Directory.CreateDirectory(IconFolder);
+            var full = WriteIcon("Icon_Full.png", IconArt.Layer.Full, 1024);
+            var bg = WriteIcon("Icon_AdaptiveBackground.png", IconArt.Layer.Background, 432);
+            var fg = WriteIcon("Icon_AdaptiveForeground.png", IconArt.Layer.Foreground, 432);
+            WriteIcon("Splash_Emblem.png", IconArt.Layer.Foreground, 512, sprite: true);
+
+            PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { full }, IconKind.Any);
+#if UNITY_ANDROID
+            // Unity 6.6+ supports only adaptive launcher icons on Android (legacy/round kinds were removed).
+            var adaptive = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, UnityEditor.Android.AndroidPlatformIconKind.Adaptive);
+            foreach (var icon in adaptive) icon.SetTextures(bg, fg);
+            PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, UnityEditor.Android.AndroidPlatformIconKind.Adaptive, adaptive);
+#endif
+            // Splash: brand navy, our emblem, and the "Made with Unity" logo Unity Personal requires.
+            PlayerSettings.SplashScreen.backgroundColor = new Color(0.03f, 0.07f, 0.18f);
+            PlayerSettings.SplashScreen.unityLogoStyle = PlayerSettings.SplashScreen.UnityLogoStyle.LightOnDark;
+            PlayerSettings.SplashScreen.drawMode = PlayerSettings.SplashScreen.DrawMode.UnityLogoBelow;
+            PlayerSettings.SplashScreen.animationMode = PlayerSettings.SplashScreen.AnimationMode.Dolly;
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{IconFolder}/Splash_Emblem.png");
+            if (sprite != null) PlayerSettings.SplashScreen.logos = new[] { PlayerSettings.SplashScreenLogo.Create(1.6f, sprite) };
+        }
+
+        static Texture2D WriteIcon(string file, IconArt.Layer layer, int size, bool sprite = false)
+        {
+            string path = $"{IconFolder}/{file}";
+            if (!File.Exists(path))
+            {
+                var tex = IconArt.ToTexture(IconArt.Render(size, layer), size);
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            }
+            if (AssetImporter.GetAtPath(path) is TextureImporter imp)
+            {
+                bool dirty = false;
+                var want = sprite ? TextureImporterType.Sprite : TextureImporterType.Default;
+                if (imp.textureType != want) { imp.textureType = want; dirty = true; }
+                if (imp.mipmapEnabled) { imp.mipmapEnabled = false; dirty = true; }
+                if (!imp.alphaIsTransparency) { imp.alphaIsTransparency = true; dirty = true; }
+                if (imp.textureCompression != TextureImporterCompression.Uncompressed) { imp.textureCompression = TextureImporterCompression.Uncompressed; dirty = true; }
+                if (dirty) imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
         /// <summary>Writes every synthesised sound effect and music loop to Exports/Audio as 16-bit WAV.</summary>
@@ -64,6 +117,15 @@ namespace ArmyGrowth.EditorTools
         public static void BuildAabMenu() => Build(true);
 
         /// <summary>Entry point for build_apk.sh. Exits Unity with 0 on success, 1 on failure.</summary>
+        /// <summary>Entry point for build_aab.sh (Play Store bundle).</summary>
+        public static void BuildAabCommandLine()
+        {
+            bool ok;
+            try { ok = Build(true); }
+            catch (System.Exception e) { Debug.LogException(e); ok = false; }
+            EditorApplication.Exit(ok ? 0 : 1);
+        }
+
         public static void BuildApkCommandLine()
         {
             bool ok;
@@ -125,6 +187,10 @@ namespace ArmyGrowth.EditorTools
             PlayerSettings.colorSpace = ColorSpace.Gamma; // cheapest on low-end GPUs; art is tuned for it
             PlayerSettings.muteOtherAudioSources = false;
             PlayerSettings.gcIncremental = true; // spread GC work over frames instead of one long pause
+            PlayerSettings.stripEngineCode = true;
+            PlayerSettings.SetManagedStrippingLevel(android, ManagedStrippingLevel.Low);
+            PlayerSettings.Android.renderOutsideSafeArea = true; // full screen; the UI keeps to Screen.safeArea itself
+            PlayerSettings.Android.bundleVersionCode = VersionCode;
 
             // The game uses the classic Input Manager (Input.GetTouch / Escape for the back button).
             SetSerialized("ProjectSettings/ProjectSettings.asset", "activeInputHandler", 0);
@@ -184,9 +250,37 @@ namespace ArmyGrowth.EditorTools
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
         }
 
+        /// <summary>Play Store version code: must increase with every upload (1.0.0 → 1).</summary>
+        const int VersionCode = 1;
+
+        /// <summary>
+        /// Release signing comes from environment variables so no password is ever stored in the
+        /// project: AG_KEYSTORE (path to .keystore), AG_KEYSTORE_PASS, AG_KEY_ALIAS, AG_KEY_PASS.
+        /// Without them the build is signed with Unity's debug key (fine for testing, not for Play).
+        /// </summary>
+        static bool ConfigureSigning()
+        {
+            string ks = System.Environment.GetEnvironmentVariable("AG_KEYSTORE");
+            string ksPass = System.Environment.GetEnvironmentVariable("AG_KEYSTORE_PASS");
+            string alias = System.Environment.GetEnvironmentVariable("AG_KEY_ALIAS");
+            string keyPass = System.Environment.GetEnvironmentVariable("AG_KEY_PASS");
+            bool release = !string.IsNullOrEmpty(ks) && File.Exists(ks) && !string.IsNullOrEmpty(alias);
+            PlayerSettings.Android.useCustomKeystore = release;
+            if (release)
+            {
+                PlayerSettings.Android.keystoreName = ks;
+                PlayerSettings.Android.keystorePass = ksPass ?? "";
+                PlayerSettings.Android.keyaliasName = alias;
+                PlayerSettings.Android.keyaliasPass = keyPass ?? ksPass ?? "";
+            }
+            Debug.Log(release ? $"[ArmyGrowth] Signing with release key '{alias}'." : "[ArmyGrowth] No AG_KEYSTORE set: signing with the debug key (not uploadable to Google Play).");
+            return release;
+        }
+
         static bool Build(bool appBundle)
         {
             Setup();
+            ConfigureSigning();
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
                 EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
             EditorUserBuildSettings.buildAppBundle = appBundle;

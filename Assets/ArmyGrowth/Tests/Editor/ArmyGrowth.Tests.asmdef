@@ -1,10 +1,21 @@
 {
   "name": "ArmyGrowth.Tests",
-  "references": ["ArmyGrowth.Runtime", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
-  "includePlatforms": ["Editor"],
+  "references": [
+    "ArmyGrowth.Runtime",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner",
+    "ArmyGrowth.Editor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
   "excludePlatforms": [],
   "overrideReferences": true,
-  "precompiledReferences": ["nunit.framework.dll"],
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
   "autoReferenced": false,
-  "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ]
 }

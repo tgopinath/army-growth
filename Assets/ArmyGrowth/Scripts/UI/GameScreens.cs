@@ -353,10 +353,20 @@ namespace ArmyGrowth
                 bonus.gameObject.SetActive(show);
                 bonus.Label().text = $"\u00D73 COINS  \u00B7  WATCH AD";
             }
+            else if (ready)
+            {
+                bonus.gameObject.SetActive(gm.CanRevive);
+                bonus.Label().text = "REVIVE  \u00B7  WATCH AD";
+                bonus.interactable = true;
+            }
             else
             {
-                bonus.gameObject.SetActive(ready && gm.CanRevive);
-                bonus.Label().text = "REVIVE  \u00B7  WATCH AD";
+                // Ads off: revive is bought with coins.
+                int cost = gm.ReviveCost;
+                bool afford = gm.Profile.coins >= cost;
+                bonus.gameObject.SetActive(gm.CanRevive);
+                bonus.Label().text = afford ? $"REVIVE  \u00B7  {UIKit.FormatNumber(cost)} COINS" : $"REVIVE  \u00B7  NEED {UIKit.FormatNumber(cost)} COINS";
+                bonus.interactable = afford;
             }
         }
 
@@ -369,7 +379,7 @@ namespace ArmyGrowth
                     Ui.Toast.Show($"+{UIKit.FormatNumber(extra)} bonus coins!");
                     RefreshBonus();
                 });
-            else Ui.Gm.ReviveWithAd();
+            else Ui.Gm.Revive();
         }
 
         // Moving on to another level may show a paced interstitial first (never with Remove Ads).

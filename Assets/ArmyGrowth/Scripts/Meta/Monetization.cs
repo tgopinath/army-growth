@@ -84,20 +84,23 @@ namespace ArmyGrowth
     {
         readonly IAdsService ads;
         readonly IStoreService store;
+        /// <summary>False = advertising disabled: nothing ad-related is ever shown or offered.</summary>
+        public readonly bool AdsEnabled;
         readonly Func<PlayerProfile> profile;
         readonly Action changed;
         int levelsSinceAd;
         float lastAdTime = -999f;
 
-        public MonetizationService(IAdsService ads, IStoreService store, Func<PlayerProfile> profile, Action changed)
+        public MonetizationService(IAdsService ads, IStoreService store, Func<PlayerProfile> profile, Action changed, bool adsEnabled = true)
         {
+            AdsEnabled = adsEnabled;
             this.ads = ads;
             this.store = store;
             this.profile = profile;
             this.changed = changed;
         }
 
-        public bool RewardedReady => ads.IsRewardedReady;
+        public bool RewardedReady => AdsEnabled && ads.IsRewardedReady;
         public bool StoreReady => store.IsReady;
         public string PriceOf(string id) => store.PriceOf(id);
         public bool Owns(string id) => profile().HasPurchase(id);
@@ -105,7 +108,7 @@ namespace ArmyGrowth
         /// <summary>Plays a rewarded ad; <paramref name="reward"/> runs only if it was completed.</summary>
         public void Rewarded(string placement, Action reward, Action failed = null)
         {
-            if (!ads.IsRewardedReady) { failed?.Invoke(); return; }
+            if (!RewardedReady) { failed?.Invoke(); return; }
             ads.ShowRewarded(placement, ok =>
             {
                 lastAdTime = Time.realtimeSinceStartup;
@@ -118,6 +121,7 @@ namespace ArmyGrowth
         /// <summary>Call when leaving a finished level; shows an interstitial if the policy allows, then continues.</summary>
         public void BetweenLevels(int levelJustPlayed, Action then)
         {
+            if (!AdsEnabled) { then?.Invoke(); return; }
             levelsSinceAd++;
             var p = profile();
             float since = Time.realtimeSinceStartup - lastAdTime;

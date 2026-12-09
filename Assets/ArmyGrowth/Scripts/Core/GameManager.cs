@@ -86,7 +86,7 @@ namespace ArmyGrowth
             long tUi = boot.ElapsedMilliseconds;
             var testAds = new TestAdsService(() => Ui.Ads) { Available = !Pilot.NoAds };
             var testStore = new TestStoreService(System.IO.Path.Combine(saveDir, "test_store_ledger.json"), () => Ui);
-            Money = new MonetizationService(testAds, testStore, () => Profile, OnPurchaseGranted);
+            Money = new MonetizationService(testAds, testStore, () => Profile, OnPurchaseGranted, GameConfig.AdsEnabled);
             State.Changed += (from, to) => Debug.Log($"[ArmyGrowth] State {from} -> {to}");
             State.Changed += Ui.OnStateChanged;
             State.Changed += OnStateChangedAudio;
@@ -254,6 +254,30 @@ namespace ArmyGrowth
         }
 
         public bool CanRevive => State.Current == GameState.Result && Runner != null && Runner.CanRevive;
+
+        public int ReviveCost => GameConfig.ReviveCost(Runner != null ? Runner.Def.Number : 1);
+
+        /// <summary>Defeat screen → pay coins → back into the same level (used while ads are off).</summary>
+        public void ReviveWithCoins()
+        {
+            if (!CanRevive) return;
+            int cost = ReviveCost;
+            if (Profile.coins < cost) { Ui.Toast.Show($"You need {cost} coins to revive"); return; }
+            Profile.coins -= cost;
+            if (!Runner.Revive()) { Profile.coins += cost; return; }
+            pendingLoss = false;
+            resultTimer = -1f;
+            SaveNow();
+            State.TrySet(GameState.Playing);
+            Audio.Play(Sfx.PowerUp);
+        }
+
+        /// <summary>Revive by whichever route is available: a rewarded ad if ads are on, otherwise coins.</summary>
+        public void Revive()
+        {
+            if (Money.RewardedReady) ReviveWithAd();
+            else ReviveWithCoins();
+        }
 
         /// <summary>Defeat screen → rewarded ad → back into the same level.</summary>
         public void ReviveWithAd()

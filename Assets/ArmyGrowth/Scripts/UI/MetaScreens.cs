@@ -178,6 +178,7 @@ namespace ArmyGrowth
                 {
                     var money = Ui.Gm.Money;
                     bool noAds = p.removeAds;
+                    if (money.AdsEnabled)
                     Row(list, Theme.Danger, Theme.Circle, "Remove Ads",
                         noAds ? "Owned. Thank you for supporting the game!" : "No more breaks between levels.\nOptional reward videos stay available.",
                         noAds ? "OWNED" : money.PriceOf(Products.RemoveAds), noAds ? Theme.Locked : Theme.Warning,

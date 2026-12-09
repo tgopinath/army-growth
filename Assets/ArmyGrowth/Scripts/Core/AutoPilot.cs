@@ -97,7 +97,7 @@ namespace ArmyGrowth
                     {
                         adActionTaken = true;
                         if (gm.LastResult.Won) gm.TripleCoinsWithAd(extra => Debug.Log($"[AutoPilot] x3 bonus +{extra}, coins now {gm.Profile.coins}"));
-                        else if (gm.CanRevive) { Debug.Log("[AutoPilot] reviving"); gm.ReviveWithAd(); }
+                        else if (gm.CanRevive) { Debug.Log("[AutoPilot] reviving"); gm.Revive(); }
                         return 0f;
                     }
                     if (stateTimer > 3f)
