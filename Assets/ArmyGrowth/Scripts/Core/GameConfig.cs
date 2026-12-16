@@ -53,7 +53,7 @@ namespace ArmyGrowth
     /// <summary>All gameplay tuning in one place so balance changes never touch system code.</summary>
     public static class GameConfig
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
 
         /// <summary>
         /// Master switch for advertising. Off: no rewarded or interstitial ads anywhere, no Remove Ads

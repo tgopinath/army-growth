@@ -250,8 +250,8 @@ namespace ArmyGrowth.EditorTools
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
         }
 
-        /// <summary>Play Store version code: must increase with every upload (1.0.0 → 1).</summary>
-        const int VersionCode = 1;
+        /// <summary>Play Store version code: must increase with every upload (1.0.0 → 1, 1.1.0 → 2).</summary>
+        const int VersionCode = 2;
 
         /// <summary>
         /// Release signing comes from environment variables so no password is ever stored in the
