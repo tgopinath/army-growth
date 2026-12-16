@@ -229,6 +229,8 @@ namespace ArmyGrowth
                 pendingLoss = false;
                 Profile.gatesPassed += Runner.Gates.Passed;
                 LastResult = Profile.Apply(Scoring.Compute(Runner, true), LevelCatalog.Count);
+                foreach (var c in Champions.NewlyEarned(Profile))
+                    Ui.Toast.Show($"New champion: {Champions.All[c].Name}! Equip it in the shop.", 3.5f);
                 SaveNow(); // rewards are banked the moment the level ends
             }
             else

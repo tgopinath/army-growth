@@ -21,6 +21,12 @@ Development runs in ten phases. Each phase ends with run, test and fix.
 | 9 | Profiling, hitch/GC fixes, device quality tiers, battery frame cap | Done, tested ([report](Docs/PERFORMANCE.md)) |
 | 10 | Ads off (coin revive), icon and splash, release signing, store listing and screenshots, privacy policy, APK + AAB | Done, tested (awaiting your upload key) |
 
+## Champions
+
+Five commander cards (Drill Sergeant, Gunsmith, Marksman, Quartermaster, Field Marshal), each earned by a milestone such as completing 5 levels or defeating 3 bosses, never bought. Level them up with coins (up to level 3) and pick one to lead your squad in **Shop → Champs**; its boost is added to your upgrades.
+
+Not built: raiding other players, ranked leagues, season passes and city-wide crowd battles. They need online servers, and a paid pass would go against the no-ads, no-pressure design.
+
 ## Requirements
 
 - Unity Hub plus **Unity 6 (6000.x LTS)** with **Android Build Support** (OpenJDK, Android SDK and NDK modules ticked)

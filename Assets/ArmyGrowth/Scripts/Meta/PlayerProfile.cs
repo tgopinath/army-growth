@@ -89,6 +89,8 @@ namespace ArmyGrowth
         public int skin;
         public bool[] skinsOwned = { true };
         public int formation;
+        public int[] championLevels = new int[0];   // 0 = not announced yet, 1..3 card level
+        public int champion = -1;                   // equipped champion, -1 for none
         public bool[] formationsOwned = { true, false, false, false };
 
         // Daily rewards and stats
@@ -174,11 +176,15 @@ namespace ArmyGrowth
             if (!weaponOwned[equippedWeapon]) equippedWeapon = 0;
             skin = Mathf.Clamp(skin, 0, skinsOwned.Length - 1);
             if (!skinsOwned[skin]) skin = 0;
+            EnsureChampions();
+            if (champion < -1 || champion >= Champions.Count || (champion >= 0 && !Champions.IsEarned(this, champion))) champion = -1;
             formation = Mathf.Clamp(formation, 0, formationsOwned.Length - 1);
             if (!formationsOwned[formation]) formation = 0;
             unlockedLevel = Mathf.Clamp(unlockedLevel, 1, Mathf.Max(1, levelCount));
             currentLevel = Mathf.Clamp(currentLevel, 1, unlockedLevel);
         }
+
+        public void EnsureChampions() => Grow(ref championLevels, Champions.Count, 0);
 
         /// <summary>Grows an array to at least <paramref name="size"/>, filling new slots with <paramref name="fill"/>.</summary>
         static void Grow<T>(ref T[] array, int size, T fill)

@@ -84,7 +84,7 @@ namespace ArmyGrowth
         {
             p.EnsureSize(LevelCatalog.Count);
             var w = (WeaponType)p.equippedWeapon;
-            return new Loadout
+            return Champions.ApplyTo(p, new Loadout
             {
                 StartSoldiers = GameConfig.StartSoldiers + Mathf.RoundToInt(GameConfig.UpgradeValue(UpgradeType.StartSoldiers, p.upgrades[0])),
                 Weapon = w,
@@ -94,7 +94,7 @@ namespace ArmyGrowth
                 IncomeMultiplier = GameConfig.UpgradeValue(UpgradeType.Income, p.upgrades[3]),
                 Formation = Formations[p.formation].Type,
                 Look = Skins[p.skin].Look
-            };
+            });
         }
 
         static bool TrySpend(PlayerProfile p, int cost)

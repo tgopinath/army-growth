@@ -65,11 +65,11 @@ namespace ArmyGrowth
     // ======================================================================
     public sealed class ShopScreen : PageScreen
     {
-        enum Tab { Upgrades, Weapons, Skins, Squad, Premium }
+        enum Tab { Upgrades, Weapons, Champions, Skins, Squad, Premium }
 
-        static readonly string[] TabNames = { "UPGRADES", "WEAPONS", "SKINS", "SQUAD", "PREMIUM" };
+        static readonly string[] TabNames = { "UPGRADES", "WEAPONS", "CHAMPS", "SKINS", "SQUAD", "PREMIUM" };
 
-        readonly Button[] tabs = new Button[5];
+        readonly Button[] tabs = new Button[6];
         readonly ScrollList list;
         Tab tab;
 
@@ -80,7 +80,7 @@ namespace ArmyGrowth
                 var t = (Tab)i;
                 tabs[i] = UIKit.Button(Safe, TabNames[i], Theme.Card, () => Select(t, true), Theme.Small - 6);
                 tabs[i].GetComponent<RectTransform>().Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                    new Vector2((i - 2f) * 198f, -200f), new Vector2(188f, 100f));
+                    new Vector2((i - 2.5f) * 166f, -200f), new Vector2(158f, 100f));
             }
             list = new ScrollList(Safe, 40f, 330f, 40f, 30f);
         }
@@ -136,6 +136,28 @@ namespace ArmyGrowth
                             () => { Progression.EquipWeapon(p, w); Rebuild(false); }, Theme.Small - 6);
                         equip.GetComponent<RectTransform>().Place(new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(20f, 10f), new Vector2(160f, 56f));
                         equip.interactable = !equipped;
+                    }
+                    break;
+
+                case Tab.Champions:
+                    for (int i = 0; i < Champions.Count; i++)
+                    {
+                        int k = i;
+                        var c = Champions.All[i];
+                        int lvl = Champions.Level(p, i);
+                        if (lvl <= 0)
+                        {
+                            Row(list, Theme.Locked, Theme.Star, c.Name, $"{c.Role} · Locked\nUnlock: {c.UnlockText}", "LOCKED", Theme.Locked, false, null);
+                            continue;
+                        }
+                        bool on = p.champion == i, max = lvl >= Champions.MaxLevel;
+                        int price = Champions.UpgradeCost(p, i);
+                        string detail = $"LV {lvl}: {c.Effect(lvl)}" + (max ? "" : $"\nNext: {c.Effect(lvl + 1)}");
+                        var row = Row(list, c.Color, Theme.Star, c.Name, detail, max ? "MAX" : "", Theme.Success, !max && p.coins >= price,
+                            () => Buy(Champions.Upgrade(p, k)), max ? -1 : price);
+                        var lead = UIKit.Button(row.transform.parent, on ? "LEADING" : "LEAD", on ? Theme.Success : Theme.Primary,
+                            () => { Champions.Equip(p, on ? -1 : k); Ui.Gm.OnProfileChanged(); Rebuild(false); }, Theme.Small - 6);
+                        lead.GetComponent<RectTransform>().Place(new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(20f, 10f), new Vector2(160f, 56f));
                     }
                     break;
 
