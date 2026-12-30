@@ -29,6 +29,10 @@ namespace ArmyGrowth
 
         public int Count { get; private set; }
 
+        /// <summary>Season look: every prop colour added afterwards is pulled toward <see cref="Tint"/>.</summary>
+        public Color Tint = Color.white;
+        public float TintAmount;
+
         public SceneryRenderer(float zStart, float zEnd)
         {
             this.zStart = zStart;
@@ -40,6 +44,7 @@ namespace ArmyGrowth
         public void Add(Mesh mesh, Vector3 pos, Quaternion rot, Vector3 scale, Color color)
         {
             int c = Mathf.Clamp(Mathf.FloorToInt((pos.z - zStart) / ChunkSize), 0, chunks.Length - 1);
+            if (TintAmount > 0f) color = Color.Lerp(color, color * Tint * 1.15f, TintAmount);
             chunks[c].Add(new Item { Batch = BatchFor(mesh), Matrix = Matrix4x4.TRS(pos, rot, scale), Color = color });
             Count++;
         }

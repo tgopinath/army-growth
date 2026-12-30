@@ -43,8 +43,10 @@ namespace ArmyGrowth
     {
         public static BiomePalette Build(LevelDef def, Transform root, SceneryRenderer scenery)
         {
-            var pal = Biomes.Palette(def.Biome);
+            var pal = def.PaletteOverride ?? Biomes.Palette(def.Biome);
             Biomes.ApplyLighting(pal);
+            scenery.Tint = def.PropTint;
+            scenery.TintAmount = def.PropTintAmount;
 
             float start = -30f, end = Runway.End(def) + 40f;
             float mid = (start + end) * 0.5f, span = end - start;

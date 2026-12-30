@@ -19,6 +19,7 @@ namespace ArmyGrowth
         public readonly LevelSelectScreen Levels;
         public readonly ShopScreen Shop;
         public readonly DailyScreen Daily;
+        public readonly SeasonScreen Season;
         public readonly AchievementsScreen Awards;
         public readonly SettingsScreen Settings;
         public readonly PauseScreen Pause;
@@ -61,6 +62,7 @@ namespace ArmyGrowth
             Levels = new LevelSelectScreen(this, CanvasRect);
             Shop = new ShopScreen(this, CanvasRect);
             Daily = new DailyScreen(this, CanvasRect);
+            Season = new SeasonScreen(this, CanvasRect);
             Awards = new AchievementsScreen(this, CanvasRect);
             Settings = new SettingsScreen(this, CanvasRect);
             Pause = new PauseScreen(this, CanvasRect);
@@ -69,7 +71,7 @@ namespace ArmyGrowth
             Dialog = new DialogScreen(this, CanvasRect);
             Ads = new AdOverlay(this, CanvasRect);
             Toast = new Toast(CanvasRect);
-            all = new UIScreen[] { Hud, Tutorial, Menu, Levels, Shop, Daily, Awards, Settings, Pause, Result, Splash, Dialog, Ads };
+            all = new UIScreen[] { Hud, Tutorial, Menu, Levels, Shop, Daily, Season, Awards, Settings, Pause, Result, Splash, Dialog, Ads };
         }
 
         public void OnStateChanged(GameState from, GameState to)
@@ -84,7 +86,7 @@ namespace ArmyGrowth
                     Menu.Show();
                     break;
                 case GameState.Playing:
-                    Menu.Hide(); Levels.Hide(); Shop.Hide(); Daily.Hide(); Awards.Hide(); Settings.Hide(); Pause.Hide(); Result.Hide();
+                    Menu.Hide(); Levels.Hide(); Shop.Hide(); Daily.Hide(); Season.Hide(); Awards.Hide(); Settings.Hide(); Pause.Hide(); Result.Hide();
                     Hud.Show();
                     break;
                 case GameState.Paused:
@@ -108,7 +110,7 @@ namespace ArmyGrowth
         {
             if (Ads.Visible) return Ads.OnBack();
             if (Dialog.Visible) return Dialog.OnBack();
-            UIScreen[] order = { Settings, Shop, Daily, Awards, Levels, Result, Pause, Menu };
+            UIScreen[] order = { Settings, Shop, Daily, Season, Awards, Levels, Result, Pause, Menu };
             foreach (var s in order)
                 if (s.Visible && s.OnBack()) return true;
             return false;

@@ -30,6 +30,8 @@ namespace ArmyGrowth
         public UIRoot Ui { get; private set; }
         public LevelRunner Runner { get; private set; }
         public LevelResult LastResult { get; private set; }
+        /// <summary>Season XP and missions from the last recorded result (shown on the result screen).</summary>
+        public SeasonGain LastSeasonGain { get; private set; }
         public MonetizationService Money { get; private set; }
         public PerfProbe Perf { get; private set; }
         /// <summary>A defeat waiting for the player's choice (revive, retry or menu) before it is recorded.</summary>
@@ -61,12 +63,25 @@ namespace ArmyGrowth
             // Automated test runs use their own save slot so they never touch the player's progress.
             string saveDir = !string.IsNullOrEmpty(Pilot.SaveSlot)
                 ? System.IO.Path.Combine(Application.persistentDataPath, Pilot.SaveSlot)
-                : Pilot.Active || Pilot.StartLevel > 0
+                : Pilot.Testing
                     ? System.IO.Path.Combine(Application.persistentDataPath, "autopilot")
                     : Application.persistentDataPath;
             Saves = new SaveSystem(saveDir);
             LastLoad = Saves.Load(out var loaded, LevelCatalog.Count);
             Profile = loaded;
+            if (Pilot.ClockOffset != TimeSpan.Zero)
+            {
+                var offset = Pilot.ClockOffset;
+                Seasons.Clock = () => DateTime.Now + offset;
+            }
+            Seasons.Refresh(Profile, Seasons.Clock());
+            if (Pilot.SeasonXp > 0) Profile.season.xp = Pilot.SeasonXp;
+            if (Pilot.SeasonOp > 0)
+            {
+                // Test runs of a later season level: open the levels before it.
+                for (int i = 0; i < Pilot.SeasonOp - 1; i++) Profile.season.opStars[i] = Mathf.Max(1, Profile.season.opStars[i]);
+                if (Pilot.Active && !Pilot.Raw) AutoPilot.ApplyExpectedUpgrades(Profile, Seasons.OpBaseLevel(Pilot.SeasonOp));
+            }
             Debug.Log($"[ArmyGrowth] Save: {LastLoad} ({Saves.MainPath}) {Saves.LastError}");
             if (Pilot.StartLevel > 0)
             {
@@ -146,10 +161,15 @@ namespace ArmyGrowth
         }
 
         /// <summary>Builds level <paramref name="number"/> in the Ready phase (army idling at the start line).</summary>
-        void LoadLevel(int number)
+        void LoadLevel(int number) => LoadDef(LevelCatalog.Create(number));
+
+        /// <summary>Builds season level <paramref name="op"/> of the live season in the Ready phase.</summary>
+        void LoadSeasonLevel(int op) => LoadDef(Seasons.CreateLevel(Seasons.Current(Profile, Seasons.Clock()).id, op));
+
+        void LoadDef(LevelDef def)
         {
             Runner?.Dispose();
-            Runner = new LevelRunner(LevelCatalog.Create(number), Cam, Progression.LoadoutFor(Profile));
+            Runner = new LevelRunner(def, Cam, Progression.LoadoutFor(Profile));
             // Collect the previous level's garbage now, inside the load, instead of mid-run.
             System.GC.Collect();
             Cam.backgroundColor = Runner.Palette.Sky;
@@ -228,7 +248,7 @@ namespace ArmyGrowth
             {
                 pendingLoss = false;
                 Profile.gatesPassed += Runner.Gates.Passed;
-                LastResult = Profile.Apply(Scoring.Compute(Runner, true), LevelCatalog.Count);
+                LastResult = Record(Scoring.Compute(Runner, true));
                 foreach (var c in Champions.NewlyEarned(Profile))
                     Ui.Toast.Show($"New champion: {Champions.All[c].Name}! Equip it in the shop.", 3.5f);
                 SaveNow(); // rewards are banked the moment the level ends
@@ -252,13 +272,28 @@ namespace ArmyGrowth
             if (!pendingLoss) return;
             pendingLoss = false;
             Profile.gatesPassed += Runner.Gates.Passed;
-            LastResult = Profile.Apply(LastResult, LevelCatalog.Count);
+            LastResult = Record(LastResult);
             SaveNow();
+        }
+
+        /// <summary>Banks a result in the campaign profile and the season (XP, missions, season stars).</summary>
+        LevelResult Record(LevelResult r)
+        {
+            r = Profile.Apply(r, LevelCatalog.Count);
+            var gain = Seasons.RecordResult(Profile, ref r, Seasons.Clock());
+            LastSeasonGain = gain;
+            if (gain.MissionsCompleted > 0)
+                Ui.Toast.Show(gain.MissionsCompleted == 1 ? $"Mission complete! +{gain.MissionXp} season XP" : $"{gain.MissionsCompleted} missions complete! +{gain.MissionXp} season XP", 3f);
+            else if (gain.TierAfter > gain.TierBefore)
+                Ui.Toast.Show($"Season tier {gain.TierAfter} reached! Claim it in Season.", 3f);
+            return r;
         }
 
         public bool CanRevive => State.Current == GameState.Result && Runner != null && Runner.CanRevive;
 
         public int ReviveCost => GameConfig.ReviveCost(Runner != null ? Runner.Def.Number : 1);
+
+        public bool InSeasonLevel => Runner != null && Runner.Def.IsSeason;
 
         /// <summary>Defeat screen → pay coins → back into the same level (used while ads are off).</summary>
         public void ReviveWithCoins()
@@ -336,17 +371,48 @@ namespace ArmyGrowth
 
         public void ResumeGame() => State.TrySet(GameState.Playing);
 
+        /// <summary>Starts season level <paramref name="op"/> of the live season (from the season screen).</summary>
+        public void PlaySeasonLevel(int op)
+        {
+            var s = Seasons.Current(Profile, Seasons.Clock());
+            if (!Seasons.IsOpUnlocked(s, op) || State.Current != GameState.Menu) return;
+            LoadSeasonLevel(op);
+            if (State.TrySet(GameState.Playing)) { Runner.Begin(); Perf.Begin(); }
+        }
+
+        /// <summary>Result screen of the last season level → menu with the season screen open.</summary>
+        public void OpenSeasonHub()
+        {
+            ReturnToMenu();
+            Ui.Season.Show();
+        }
+
         /// <summary>Replays the current level from the start (from pause or the result screen).</summary>
         public void Restart()
         {
             CommitPendingLoss();
-            LoadLevel(Runner.Def.Number);
+            if (Runner.Def.IsSeason)
+            {
+                int op = Runner.Def.SeasonLevel;
+                // The month may have changed mid-run: replay only if that level is open in the live season.
+                if (!Seasons.IsOpUnlocked(Seasons.Current(Profile, Seasons.Clock()), op)) { ReturnToMenu(); return; }
+                LoadSeasonLevel(op);
+            }
+            else LoadLevel(Runner.Def.Number);
             if (State.TrySet(GameState.Playing) || State.Current == GameState.Playing) { Runner.Begin(); Perf.Begin(); }
         }
 
         public void NextLevel()
         {
             CommitPendingLoss();
+            if (Runner.Def.IsSeason)
+            {
+                int op = Runner.Def.SeasonLevel + 1;
+                if (op > Seasons.OpCount || !Seasons.IsOpUnlocked(Seasons.Current(Profile, Seasons.Clock()), op)) { OpenSeasonHub(); return; }
+                LoadSeasonLevel(op);
+                if (State.TrySet(GameState.Playing)) { Runner.Begin(); Perf.Begin(); }
+                return;
+            }
             int next = Mathf.Min(Runner.Def.Number + 1, LevelCatalog.Count);
             if (!Profile.IsUnlocked(next)) { ReturnToMenu(); return; }
             Profile.currentLevel = next;

@@ -30,6 +30,8 @@ namespace ArmyGrowth
         public HumanoidLook Look;
         /// <summary>Store product for premium skins (null for coin skins).</summary>
         public string ProductId;
+        /// <summary>Season pass recolour: earned in that month's free pass, never sold.</summary>
+        public bool SeasonOnly;
         public bool Premium => !string.IsNullOrEmpty(ProductId);
     }
 
@@ -49,7 +51,7 @@ namespace ArmyGrowth
         static HumanoidLook Look(Color helmet, Color body, Color legs) => HumanoidLook.Make(helmet, body, legs, helmet);
         static Color C(float r, float g, float b) => new Color(r, g, b);
 
-        public static readonly SkinDef[] Skins =
+        public static readonly SkinDef[] Skins = WithSeasonSkins(new[]
         {
             new SkinDef { Name = "Blue Squad", Cost = 0, Look = HumanoidLook.PlayerDefault },
             new SkinDef { Name = "Forest Rangers", Cost = 400, Look = Look(C(0.25f, 0.55f, 0.25f), C(0.72f, 0.76f, 0.62f), C(0.3f, 0.45f, 0.25f)) },
@@ -61,7 +63,24 @@ namespace ArmyGrowth
                 Look = HumanoidLook.Make(C(1f, 0.82f, 0.2f), C(0.98f, 0.92f, 0.7f), C(0.85f, 0.65f, 0.15f), C(1f, 0.9f, 0.4f)) },
             new SkinDef { Name = "Neon Cyber", Cost = -1, ProductId = Products.SkinNeon,
                 Look = HumanoidLook.Make(C(0.2f, 1f, 0.85f), C(0.15f, 0.12f, 0.25f), C(0.85f, 0.25f, 1f), C(0.2f, 1f, 0.85f)) },
-        };
+        });
+
+        /// <summary>Appends one recolour skin per season theme (always last, in month order).</summary>
+        static SkinDef[] WithSeasonSkins(SkinDef[] shop)
+        {
+            var all = new SkinDef[shop.Length + Seasons.Themes.Length];
+            shop.CopyTo(all, 0);
+            for (int i = 0; i < Seasons.Themes.Length; i++)
+            {
+                var t = Seasons.Themes[i];
+                all[shop.Length + i] = new SkinDef
+                {
+                    Name = t.Name + " Squad", Cost = -1, SeasonOnly = true,
+                    Look = HumanoidLook.Make(t.SkinHelmet, t.SkinBody, t.SkinLegs, t.SkinHelmet)
+                };
+            }
+            return all;
+        }
 
         public static int SkinIndexFor(string productId)
         {

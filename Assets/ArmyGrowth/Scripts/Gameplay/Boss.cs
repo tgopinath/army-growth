@@ -78,7 +78,7 @@ namespace ArmyGrowth
         public Boss(BossDef def, float homeZ, Transform parent, IBossHost host, int seed)
         {
             Type = def.Type;
-            Name = GameConfig.BossName(def.Type);
+            Name = string.IsNullOrEmpty(def.Name) ? GameConfig.BossName(def.Type) : def.Name;
             MaxHp = Mathf.Max(1f, def.Hp);
             Hp = MaxHp;
             this.homeZ = homeZ;

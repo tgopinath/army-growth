@@ -92,6 +92,8 @@ namespace ArmyGrowth
     {
         public BossType Type;
         public float Hp;
+        /// <summary>Display name; empty uses the boss type's name.</summary>
+        public string Name = "";
 
         public BossDef(BossType type, float hp) { Type = type; Hp = hp; }
     }
@@ -124,5 +126,24 @@ namespace ArmyGrowth
         public int RunwayStep = 2;
 
         public bool HasBoss => Boss != null;
+
+        // ---- Season levels (see Seasons.CreateLevel). Campaign levels leave these at their defaults.
+
+        /// <summary>1..10 for a season level, 0 for a campaign level.</summary>
+        public int SeasonLevel;
+        /// <summary>Season id ("yyyy-MM") a season level belongs to.</summary>
+        public string SeasonId = "";
+        /// <summary>Replaces the biome palette (season look).</summary>
+        public BiomePalette? PaletteOverride;
+        /// <summary>Roadside props are pulled toward this colour by <see cref="PropTintAmount"/> (0 = untouched).</summary>
+        public UnityEngine.Color PropTint = UnityEngine.Color.white;
+        public float PropTintAmount;
+        /// <summary>Multiplies the coins paid for this level (season Bounty rule).</summary>
+        public float CoinMultiplier = 1f;
+
+        public bool IsSeason => SeasonLevel > 0;
+
+        /// <summary>HUD / result label: "LEVEL 12" or "SEASON 3".</summary>
+        public string Title => IsSeason ? $"SEASON {SeasonLevel}" : $"LEVEL {Number}";
     }
 }

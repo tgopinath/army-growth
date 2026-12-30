@@ -76,7 +76,9 @@ namespace ArmyGrowth
     public sealed class MenuScreen : UIScreen
     {
         readonly Text coins, stars, levelLabel, hint;
-        readonly Image[] dots = new Image[3];
+        readonly Image[] dots = new Image[4];
+        readonly Button seasonButton, seasonBanner;
+        readonly Text seasonText;
         readonly Button play;
         readonly RectTransform emblem;
         float t;
@@ -121,19 +123,25 @@ namespace ArmyGrowth
             levelLabel = UIKit.Text(safe, "", Theme.Caption, Color.white, TextAnchor.MiddleCenter, true);
             levelLabel.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 290f), new Vector2(1000f, 60f));
 
-            // Secondary actions: one row of square buttons with notification dots.
-            string[] names = { "SHOP", "DAILY", "AWARDS", "LEVELS" };
-            Action[] actions = { () => Ui.Shop.Show(), () => Ui.Daily.Show(), () => Ui.Awards.Show(), () => Ui.Levels.Show() };
+            // Secondary actions: one row of square buttons with notification dots (five fit a 360 px phone).
+            string[] names = { "SHOP", "DAILY", "SEASON", "AWARDS", "LEVELS" };
+            Action[] actions = { () => Ui.Shop.Show(), () => Ui.Daily.Show(), () => Ui.Season.Show(), () => Ui.Awards.Show(), () => Ui.Levels.Show() };
             for (int i = 0; i < names.Length; i++)
             {
-                var b = UIKit.Button(safe, names[i], i == 3 ? Theme.Primary : Theme.Card, actions[i], Theme.Caption - 2);
-                b.GetComponent<RectTransform>().Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2((i - 1.5f) * 240f, 160f), new Vector2(222f, 150f));
-                if (i < 3)
+                var b = UIKit.Button(safe, names[i], i == 4 ? Theme.Primary : Theme.Card, actions[i], Theme.Caption - 6);
+                b.GetComponent<RectTransform>().Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2((i - 2f) * 194f, 160f), new Vector2(182f, 150f));
+                if (i == 2) seasonButton = b;
+                if (i < 4)
                 {
                     dots[i] = UIKit.Image(b.transform, Theme.Circle, Theme.Danger, "Dot");
                     dots[i].rectTransform.Place(new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-14f, -14f), new Vector2(40f, 40f));
                 }
             }
+
+            // Season chip under the wordmark: theme, tier and time left; opens the season screen.
+            seasonBanner = UIKit.Button(safe, "", Theme.PanelSoft, () => Ui.Season.Show(), Theme.Small - 4, name: "SeasonBanner");
+            seasonBanner.GetComponent<RectTransform>().Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -650f), new Vector2(820f, 92f));
+            seasonText = seasonBanner.Label();
 
             hint = UIKit.Text(safe, "Drag to steer · your soldiers fire on their own", Theme.Small, new Color(1f, 1f, 1f, 0.8f));
             hint.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 540f), new Vector2(1000f, 50f));
@@ -152,7 +160,16 @@ namespace ArmyGrowth
             hint.gameObject.SetActive(!p.TutorialDone);
             dots[0].gameObject.SetActive(Progression.AnythingAffordable(p));
             dots[1].gameObject.SetActive(DailyRewards.CanClaim(p, DateTime.Now));
-            dots[2].gameObject.SetActive(Achievements.ClaimableCount(p) > 0);
+            var now = Seasons.Clock();
+            var season = Seasons.Current(p, now);
+            var theme = Seasons.ThemeFor(season.id);
+            dots[2].gameObject.SetActive(Seasons.ClaimableCount(p, now) > 0);
+            dots[3].gameObject.SetActive(Achievements.ClaimableCount(p) > 0);
+            seasonButton.GetComponent<Image>().color = theme.Accent;
+            seasonBanner.GetComponent<Image>().color = new Color(theme.Accent.r * 0.45f, theme.Accent.g * 0.45f, theme.Accent.b * 0.45f, 0.85f);
+            var left = Seasons.UntilSeasonEnd(now, season.id);
+            string time = left.TotalDays >= 1 ? $"{(int)left.TotalDays}D LEFT" : $"{Mathf.Max(1, (int)Math.Ceiling(left.TotalHours))}H LEFT";
+            seasonText.text = $"{theme.Name.ToUpperInvariant()} SEASON  ·  TIER {Seasons.Tier(season)}  ·  {time}";
         }
 
         protected override void OnTick(float dt)

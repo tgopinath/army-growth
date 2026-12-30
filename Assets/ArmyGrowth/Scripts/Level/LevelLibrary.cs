@@ -57,10 +57,16 @@ namespace ArmyGrowth
 
         enum Beat { Gates, ShootGate, Special, Wave, Recruits, Obstacle }
 
-        public static LevelDef Generate(int n)
+        public static LevelDef Generate(int n) => Generate(n, 0);
+
+        /// <summary>
+        /// Level <paramref name="n"/>'s difficulty with a different layout: <paramref name="salt"/> 0 is the
+        /// campaign level itself; any other value reseeds the layout (season levels).
+        /// </summary>
+        public static LevelDef Generate(int n, int salt)
         {
             n = Mathf.Clamp(n, 1, Count);
-            var rng = new System.Random(7919 * n + 104729);
+            var rng = new System.Random(7919 * n + 104729 + salt * 15485863);
             float d = (n - 1) / (float)(Count - 1);
             bool boss = IsBossLevel(n);
 

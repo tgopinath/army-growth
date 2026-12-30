@@ -18,6 +18,13 @@ namespace ArmyGrowth
         public float Seconds;
         public bool BossLevel;
         public bool NewBest;     // more stars than before
+        public int Gates;        // gates passed this attempt
+        /// <summary>1..10 for a season level (stars and unlocks then go to the season, not the campaign).</summary>
+        public int SeasonLevel;
+        public string SeasonId;
+
+        /// <summary>"LEVEL 12" or "SEASON 3" for result headings.</summary>
+        public string Label => SeasonLevel > 0 ? $"SEASON {SeasonLevel}" : $"LEVEL {Level}";
     }
 
     /// <summary>Pure reward rules (unit tested).</summary>
@@ -53,7 +60,11 @@ namespace ArmyGrowth
                 Won = won,
                 Multiplier = won ? runner.RunwayMultiplier : 1,
                 Stars = Stars(won, survivors, a.Peak),
-                Coins = TotalCoins(runner.Def.Number, won, runner.Def.HasBoss, runner.KillCoins, runner.RunwayMultiplier, runner.Loadout.IncomeMultiplier),
+                Coins = Mathf.RoundToInt(TotalCoins(runner.Def.Number, won, runner.Def.HasBoss, runner.KillCoins, runner.RunwayMultiplier, runner.Loadout.IncomeMultiplier)
+                    * Mathf.Max(0f, runner.Def.CoinMultiplier)),
+                Gates = runner.Gates.Passed,
+                SeasonLevel = runner.Def.SeasonLevel,
+                SeasonId = runner.Def.SeasonId,
                 Kills = runner.Kills,
                 ArmyLeft = survivors,
                 PeakArmy = a.Peak,
@@ -102,6 +113,12 @@ namespace ArmyGrowth
         public int totalPlays;
         public bool[] achievementsClaimed = new bool[0];
 
+        // Seasons (see Seasons.cs): current pass, last month's claim window, missions, finished seasons
+        public SeasonState season = new SeasonState();
+        public SeasonState prevSeason = new SeasonState();
+        public SeasonMissions missions = new SeasonMissions();
+        public SeasonRecord[] seasonHistory = new SeasonRecord[0];
+
         // Monetisation
         public bool removeAds;
         public string[] purchases = new string[0];
@@ -146,6 +163,8 @@ namespace ArmyGrowth
 
             levelsCompleted++;
             if (r.BossLevel) bossesDefeated++;
+            // Season levels keep their stars in the season (Seasons.RecordResult); campaign unlocks are untouched.
+            if (r.SeasonLevel > 0) return r;
             int i = r.Level - 1;
             if (i >= 0 && i < stars.Length && r.Stars > stars[i])
             {
@@ -172,6 +191,7 @@ namespace ArmyGrowth
             Grow(ref achievementsClaimed, Achievements.All.Length, false);
             if (dailyLastClaim == null) dailyLastClaim = "";
             if (purchases == null) purchases = new string[0];
+            Seasons.Ensure(this);
             equippedWeapon = Mathf.Clamp(equippedWeapon, 0, GameConfig.WeaponCount - 1);
             if (!weaponOwned[equippedWeapon]) equippedWeapon = 0;
             skin = Mathf.Clamp(skin, 0, skinsOwned.Length - 1);

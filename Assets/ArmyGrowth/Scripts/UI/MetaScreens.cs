@@ -167,6 +167,12 @@ namespace ArmyGrowth
                         int k = i;
                         var s = Progression.Skins[i];
                         bool owned = p.skinsOwned[i], on = p.skin == i;
+                        if (s.SeasonOnly && !owned)
+                        {
+                            Row(list, s.Look.Helmet, Theme.Star, s.Name, "Season pass reward (tier 20).\nFree, earned by playing that month.",
+                                "SEASON", Theme.Locked, false, null);
+                            continue;
+                        }
                         if (s.Premium && !owned)
                         {
                             string id = s.ProductId;

@@ -123,7 +123,8 @@ namespace ArmyGrowth
             if (r == null) return;
             var army = r.Army;
 
-            if (shownLevel != r.Def.Number) { shownLevel = r.Def.Number; levelText.text = "LEVEL " + shownLevel; }
+            int levelKey = r.Def.IsSeason ? 1000 + r.Def.SeasonLevel : r.Def.Number;
+            if (shownLevel != levelKey) { shownLevel = levelKey; levelText.text = r.Def.Title; }
             progress.Set(r.Progress);
             int coins = gm.Profile.coins + Mathf.FloorToInt(r.KillCoins);
             if (coins != shownCoins) { shownCoins = coins; coinText.text = UIKit.FormatNumber(coins); }
@@ -228,7 +229,7 @@ namespace ArmyGrowth
         protected override void OnShow()
         {
             var r = Ui.Gm.Runner;
-            subtitle.text = r != null ? $"LEVEL {r.Def.Number}  ·  {Mathf.RoundToInt(r.Progress * 100f)}% COMPLETE" : "";
+            subtitle.text = r != null ? $"{r.Def.Title}  ·  {Mathf.RoundToInt(r.Progress * 100f)}% COMPLETE" : "";
         }
 
         public override bool OnBack()
@@ -312,21 +313,25 @@ namespace ArmyGrowth
             coinShown = 0f;
             coinShownInt = -1;
             bonusCoins = 0;
-            bool last = r.Level >= LevelCatalog.Count;
+            bool season = r.SeasonLevel > 0;
+            bool last = season ? r.SeasonLevel >= Seasons.OpCount : r.Level >= LevelCatalog.Count;
 
             banner.color = r.Won ? Theme.Success : Theme.Danger;
             title.text = r.Won ? (r.BossLevel ? "BOSS DEFEATED!" : "VICTORY!") : "DEFEATED";
             subtitle.text = r.Won
-                ? (r.NewBest ? $"LEVEL {r.Level} · NEW BEST!" : $"LEVEL {r.Level} COMPLETE") + (r.Multiplier > 1 ? $"  ·  ×{r.Multiplier} BONUS" : "")
-                : $"LEVEL {r.Level} · REACHED {Mathf.RoundToInt(r.Progress * 100f)}%";
+                ? (r.NewBest ? $"{r.Label} · NEW BEST!" : $"{r.Label} COMPLETE") + (r.Multiplier > 1 ? $"  ·  ×{r.Multiplier} BONUS" : "")
+                : $"{r.Label} · REACHED {Mathf.RoundToInt(r.Progress * 100f)}%";
             stats.text = r.Won
                 ? $"Soldiers left {r.ArmyLeft}   ·   Peak {r.PeakArmy}\nEnemies defeated {r.Kills}   ·   {Mathf.RoundToInt(r.Seconds)}s"
                 : $"Peak army {r.PeakArmy}   ·   Enemies defeated {r.Kills}";
+            // Wins are recorded at once, so the season XP they earned can be shown (defeats bank it on leaving).
+            if (r.Won && Ui.Gm.LastSeasonGain.Xp > 0)
+                stats.text += $"\n+{Ui.Gm.LastSeasonGain.Xp} SEASON XP  ·  TIER {Ui.Gm.LastSeasonGain.TierAfter}";
             tip.text = r.Won ? (r.Stars < 3 ? "Keep 75% of your peak army for 3 stars." : "Perfect command!") : "TIP: " + Tips[(r.Level + r.Kills) % Tips.Length];
             foreach (var s in stars) s.gameObject.SetActive(r.Won);
             coinRow.gameObject.SetActive(r.Coins > 0);
 
-            primary.Label().text = r.Won ? (last ? "PLAY AGAIN" : "NEXT LEVEL") : "RETRY";
+            primary.Label().text = r.Won ? (last ? (season ? "SEASON" : "PLAY AGAIN") : "NEXT LEVEL") : "RETRY";
             primary.GetComponent<Image>().color = r.Won ? Theme.Success : Theme.Primary;
             secondary.Label().text = r.Won ? "REPLAY" : "MAIN MENU";
             RefreshBonus();
@@ -386,13 +391,22 @@ namespace ArmyGrowth
         void OnPrimary()
         {
             int level = result.Level;
+            if (result.SeasonLevel > 0)
+            {
+                // Season levels never show interstitials.
+                if (!result.Won) Ui.Gm.Restart();
+                else if (result.SeasonLevel < Seasons.OpCount) Ui.Gm.NextLevel();
+                else Ui.Gm.OpenSeasonHub();
+                return;
+            }
             if (result.Won && result.Level < LevelCatalog.Count) Ui.Gm.Money.BetweenLevels(level, Ui.Gm.NextLevel);
             else Ui.Gm.Money.BetweenLevels(level, Ui.Gm.Restart);
         }
 
         void OnSecondary()
         {
-            if (result.Won) Ui.Gm.Money.BetweenLevels(result.Level, Ui.Gm.Restart);
+            if (result.Won && result.SeasonLevel > 0) Ui.Gm.Restart();
+            else if (result.Won) Ui.Gm.Money.BetweenLevels(result.Level, Ui.Gm.Restart);
             else Ui.Gm.ReturnToMenu();
         }
 

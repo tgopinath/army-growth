@@ -96,6 +96,8 @@ Screens only exist when their feature works. The shop, daily rewards and achieve
 
 `Loadout` turns the profile into the army a level starts with. `DailyRewards` runs a 7-day local-calendar streak (100 → 1,500 coins) that resets after a missed day. `Achievements` holds 19 goals computed from profile stats, each claimed once for coins.
 
+`Seasons` runs the free monthly season. The season id is the local calendar month (`yyyy-MM`), which picks one of 12 `SeasonTheme`s and seeds `LevelLibrary.Generate(n, salt)` for 10 season levels; the theme then sets `LevelDef.PaletteOverride`, the prop tint, rule twists, the featured-weapon gate and the bosses. `SeasonState` (pass XP, claimed tiers, season-level stars), `SeasonMissions` and `SeasonRecord[]` live in the profile. `Seasons.Refresh(profile, now)` handles month rollover (archive, 3-day claim window for the previous season), the window's expiry and mission refresh; `Seasons.RecordResult` adds XP and mission progress after `PlayerProfile.Apply`. `SeasonScreen` shows the pass, missions, levels and record.
+
 ## Phase 6: audio and effects
 
 **SfxSynth** synthesises 23 effects and 2 music loops at startup from oscillators, filtered noise and envelopes. They are pure float arrays, so they are tested and can be exported to WAV.

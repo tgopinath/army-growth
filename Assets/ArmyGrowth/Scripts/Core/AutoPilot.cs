@@ -18,6 +18,11 @@ namespace ArmyGrowth
     ///   -ag-ads            exercise ad flows: x3 coins after wins, revive after defeats
     ///   -ag-noads          ads report "no fill" (simulates being offline)
     ///   -ag-between        go through the interstitial pacing between levels
+    ///   -ag-season K       autoplay season level K of the live season instead of the campaign
+    ///   -ag-date YYYY-MM-DD  pretend today is this date (preview another month's season)
+    ///   -ag-season-xp N    set the live season's XP to N (pass screenshots)
+    ///   -ag-open season[:tab]  open the season screen on the menu (tab 0 pass, 1 missions, 2 levels, 3 record)
+    ///   -ag-quit-after S   quit S seconds after launch
     /// Used to verify builds end to end (QA, performance capture, store screenshots).
     /// </summary>
     public sealed class AutoPilot
@@ -48,6 +53,19 @@ namespace ArmyGrowth
         /// <summary>-ag-coins N: coins granted to the test profile at start.</summary>
         public int StartCoins { get; private set; }
         bool adActionTaken;
+        float alive, quitAfter = -1f;
+        string openScreen;
+        int openTab;
+        bool opened;
+
+        /// <summary>-ag-date: shift applied to the season clock.</summary>
+        public TimeSpan ClockOffset { get; private set; }
+        /// <summary>-ag-season-xp: XP given to the live season at start.</summary>
+        public int SeasonXp { get; private set; }
+        /// <summary>-ag-season: season level to autoplay (0 = campaign).</summary>
+        public int SeasonOp { get; private set; }
+        /// <summary>Any test flag that changes the profile: such runs use the separate "autopilot" save folder.</summary>
+        public bool Testing => Active || StartLevel > 0 || SeasonOp > 0 || SeasonXp > 0 || ClockOffset != TimeSpan.Zero || openScreen != null;
 
         public AutoPilot(string[] args)
         {
@@ -69,6 +87,22 @@ namespace ArmyGrowth
                     case "-ag-between": Between = true; break;
                     case "-ag-perf": Perf = true; break;
                     case "-ag-coins": if (i + 1 < args.Length && int.TryParse(args[i + 1], out int coins)) StartCoins = Mathf.Max(0, coins); break;
+                    case "-ag-season": if (i + 1 < args.Length && int.TryParse(args[i + 1], out int op)) SeasonOp = Mathf.Clamp(op, 1, Seasons.OpCount); break;
+                    case "-ag-season-xp": if (i + 1 < args.Length && int.TryParse(args[i + 1], out int sxp)) SeasonXp = Mathf.Max(0, sxp); break;
+                    case "-ag-quit-after": if (i + 1 < args.Length && float.TryParse(args[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float qa)) quitAfter = qa; break;
+                    case "-ag-open":
+                        if (i + 1 < args.Length)
+                        {
+                            var parts = args[i + 1].Split(':');
+                            openScreen = parts[0];
+                            if (parts.Length > 1) int.TryParse(parts[1], out openTab);
+                        }
+                        break;
+                    case "-ag-date":
+                        if (i + 1 < args.Length && DateTime.TryParseExact(args[i + 1], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                                System.Globalization.DateTimeStyles.None, out var d))
+                            ClockOffset = d.Date + DateTime.Now.TimeOfDay - DateTime.Now;
+                        break;
                     case "-ag-shot-scale": if (i + 1 < args.Length && int.TryParse(args[i + 1], out int sc)) shotScale = Mathf.Clamp(sc, 1, 4); break;
                 }
             }
@@ -91,6 +125,14 @@ namespace ArmyGrowth
         /// <summary>Extra steering (metres this frame) and UI actions. Returns the steer delta to use.</summary>
         public float Tick(GameManager gm, float dt, float playerSteer)
         {
+            alive += dt;
+            if (quitAfter > 0f && alive >= quitAfter) { quitAfter = -1f; gm.QuitApp(); }
+            if (openScreen == "season" && !opened && gm.State.Current == GameState.Menu && alive > GameManager.SplashSeconds + 0.8f)
+            {
+                opened = true;
+                gm.Ui.Season.Show();
+                gm.Ui.Season.SelectTab(openTab);
+            }
             if (!Active && shotDir == null) return playerSteer;
 
             if (gm.State.Current != lastState) { lastState = gm.State.Current; stateTimer = 0f; adActionTaken = false; }
@@ -102,7 +144,11 @@ namespace ArmyGrowth
             switch (gm.State.Current)
             {
                 case GameState.Menu:
-                    if (stateTimer > 1.5f) gm.Play();
+                    if (stateTimer > 1.5f)
+                    {
+                        if (SeasonOp > 0) { gm.Ui.Season.Hide(); gm.PlaySeasonLevel(SeasonOp); }
+                        else gm.Play();
+                    }
                     return 0f;
                 case GameState.Result:
                     if (UseAds && !adActionTaken && stateTimer > 1.5f)
@@ -214,7 +260,9 @@ namespace ArmyGrowth
             if (shotTimer < 3f && !resultMoment) return;
             shotTimer = 0f;
             var r = gm.Runner;
-            string tag = r != null ? $"L{r.Def.Number:00}_{gm.State.Current}" : gm.State.Current.ToString();
+            string tag = r == null ? gm.State.Current.ToString()
+                : r.Def.IsSeason ? $"S{r.Def.SeasonLevel:00}_{gm.State.Current}" : $"L{r.Def.Number:00}_{gm.State.Current}";
+            if (gm.Ui.Season.Visible) tag = "Season";
             ScreenCapture.CaptureScreenshot(Path.Combine(shotDir, $"{shotIndex++:000}_{tag}.png"), shotScale);
         }
     }
