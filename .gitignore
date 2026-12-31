@@ -16,3 +16,4 @@
 
 # Firebase rules build output (merged shared rules are never committed)
 /firebase/.build/
+*-debug.log
