@@ -180,6 +180,27 @@
           "$id": {
             ".write": "((auth != null) && (!data.exists()) && (newData.exists()) && ($id.beginsWith(auth.uid + '_' + $d + '_'))) || ((auth != null) && (auth.uid == $d) && (!newData.exists()))",
             ".validate": "(newData.hasChildren(['an','st','pct','dt','l','s','ts'])) && (newData.child('st').val() == newData.parent().parent().parent().child('ag_raids/' + $id + '/st').val()) && (newData.child('pct').val() == newData.parent().parent().parent().child('ag_raids/' + $id + '/pct').val()) && (newData.child('l').val() == newData.parent().parent().parent().child('ag_raids/' + $id + '/l').val()) && (newData.child('s').val() == newData.parent().parent().parent().child('ag_raids/' + $id + '/s').val()) && (newData.child('an').val() == newData.parent().parent().parent().child('ag_raids/' + $id + '/an').val()) && (newData.child('dt').val() == newData.parent().parent().parent().child('ag_raids/' + $id + '/ddt').val()) && (newData.child('ts').val() == now)",
+            "an": {
+              ".validate": true
+            },
+            "st": {
+              ".validate": true
+            },
+            "pct": {
+              ".validate": true
+            },
+            "dt": {
+              ".validate": true
+            },
+            "l": {
+              ".validate": true
+            },
+            "s": {
+              ".validate": true
+            },
+            "ts": {
+              ".validate": true
+            },
             "$other": {
               ".validate": false
             }
@@ -200,6 +221,15 @@
           ".read": "auth != null && auth.uid == $uid",
           ".write": "auth != null && auth.uid == $uid && newData.exists()",
           ".validate": "(newData.hasChildren(['t','d','n'])) && (newData.child('t').val() == now) && ((!data.exists()) || (data.child('t').val() <= now - 20000)) && (newData.child('d').isNumber() && newData.child('d').val() % 1 === 0) && (newData.child('d').val() * 86400000 <= now && now < (newData.child('d').val() + 1) * 86400000) && (((data.exists()) && (data.child('d').val() == newData.child('d').val()) && (newData.child('n').val() == data.child('n').val() + 1)) || (((!data.exists()) || (data.child('d').val() != newData.child('d').val())) && (newData.child('n').val() == 1))) && (newData.child('n').val() <= 60)",
+          "t": {
+            ".validate": true
+          },
+          "d": {
+            ".validate": true
+          },
+          "n": {
+            ".validate": "newData.isNumber() && newData.val() % 1 === 0"
+          },
           "$other": {
             ".validate": false
           }

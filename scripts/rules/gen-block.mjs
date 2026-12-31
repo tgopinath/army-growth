@@ -201,6 +201,8 @@ const block = {
           ...['st', 'pct', 'l', 's', 'an'].map((k) => `${nv(k)} == newData.parent().parent().parent().child('ag_raids/' + $id + '/${k}').val()`),
           `${nv('dt')} == newData.parent().parent().parent().child('ag_raids/' + $id + '/ddt').val()`,
           `${nv('ts')} == now`),
+        // each field must equal the raid record (checked above); nothing else may be stored
+        ...Object.fromEntries(['an', 'st', 'pct', 'dt', 'l', 's', 'ts'].map((k) => [k, { '.validate': true }])),
         $other: { '.validate': false },
       },
     },
@@ -224,6 +226,9 @@ const block = {
         or(and('data.exists()', `data.child('d').val() == ${nv('d')}`, `${nv('n')} == data.child('n').val() + 1`),
           and(or('!data.exists()', `data.child('d').val() != ${nv('d')}`), `${nv('n')} == 1`)),
         `${nv('n')} <= 60`),
+      t: { '.validate': true },
+      d: { '.validate': true },
+      n: { '.validate': int('newData') },
       $other: { '.validate': false },
     },
   },
