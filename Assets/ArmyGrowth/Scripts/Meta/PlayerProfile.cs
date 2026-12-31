@@ -119,6 +119,9 @@ namespace ArmyGrowth
         public SeasonMissions missions = new SeasonMissions();
         public SeasonRecord[] seasonHistory = new SeasonRecord[0];
 
+        // Arena (raids, ranked league, city clash; see Online/)
+        public ArenaState arena = new ArenaState();
+
         // Monetisation
         public bool removeAds;
         public string[] purchases = new string[0];
@@ -192,6 +195,8 @@ namespace ArmyGrowth
             if (dailyLastClaim == null) dailyLastClaim = "";
             if (purchases == null) purchases = new string[0];
             Seasons.Ensure(this);
+            if (arena == null) arena = new ArenaState();
+            arena.Ensure();
             equippedWeapon = Mathf.Clamp(equippedWeapon, 0, GameConfig.WeaponCount - 1);
             if (!weaponOwned[equippedWeapon]) equippedWeapon = 0;
             skin = Mathf.Clamp(skin, 0, skinsOwned.Length - 1);

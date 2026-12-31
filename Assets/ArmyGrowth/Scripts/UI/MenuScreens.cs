@@ -77,8 +77,9 @@ namespace ArmyGrowth
     {
         readonly Text coins, stars, levelLabel, hint;
         readonly Image[] dots = new Image[4];
-        readonly Button seasonButton, seasonBanner;
-        readonly Text seasonText;
+        readonly Button seasonButton, seasonBanner, arenaBanner;
+        readonly Text seasonText, arenaText;
+        readonly Image arenaDot;
         readonly Button play;
         readonly RectTransform emblem;
         float t;
@@ -143,6 +144,16 @@ namespace ArmyGrowth
             seasonBanner.GetComponent<RectTransform>().Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -650f), new Vector2(820f, 92f));
             seasonText = seasonBanner.Label();
 
+            // Arena chip: league, trophies and city; opens raids, defense log, leagues and the city ranking.
+            arenaBanner = UIKit.Button(safe, "", new Color(0.45f, 0.1f, 0.12f, 0.88f), () => Ui.Arena.Show(ArenaScreen.Tab.Raid), Theme.Small - 4, name: "ArenaBanner");
+            arenaBanner.GetComponent<RectTransform>().Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -756f), new Vector2(820f, 92f));
+            arenaText = arenaBanner.Label();
+            arenaText.resizeTextForBestFit = true;
+            arenaText.resizeTextMinSize = 18;
+            arenaText.resizeTextMaxSize = Theme.Small - 4;
+            arenaDot = UIKit.Image(arenaBanner.transform, Theme.Circle, Theme.Danger, "Dot");
+            arenaDot.rectTransform.Place(new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-14f, -10f), new Vector2(34f, 34f));
+
             hint = UIKit.Text(safe, "Drag to steer · your soldiers fire on their own", Theme.Small, new Color(1f, 1f, 1f, 0.8f));
             hint.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 540f), new Vector2(1000f, 50f));
         }
@@ -170,6 +181,14 @@ namespace ArmyGrowth
             var left = Seasons.UntilSeasonEnd(now, season.id);
             string time = left.TotalDays >= 1 ? $"{(int)left.TotalDays}D LEFT" : $"{Mathf.Max(1, (int)Math.Ceiling(left.TotalHours))}H LEFT";
             seasonText.text = $"{theme.Name.ToUpperInvariant()} SEASON  ·  TIER {Seasons.Tier(season)}  ·  {time}";
+
+            var arena = Ui.Gm.Arena;
+            int trophies = arena != null && arena.Ready ? arena.Trophies : p.arena.trophies;
+            string city = string.IsNullOrEmpty(p.arena.city) ? "PICK A CITY" : Cities.Name(p.arena.city).ToUpperInvariant();
+            arenaText.text = $"ARENA  ·  {League.TierFor(trophies).Name.ToUpperInvariant()}  ·  {UIKit.FormatNumber(trophies)} TROPHIES  ·  {city}";
+            bool unsettled = false;
+            if (arena != null) foreach (var d in arena.Defenses) if (!p.arena.IsSettled(d.RaidId)) { unsettled = true; break; }
+            arenaDot.gameObject.SetActive(unsettled || !string.IsNullOrEmpty(LeagueRewards.Pending(p, League.SeasonId(DateTime.UtcNow))));
         }
 
         protected override void OnTick(float dt)

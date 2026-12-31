@@ -23,6 +23,13 @@ namespace ArmyGrowth
     ///   -ag-season-xp N    set the live season's XP to N (pass screenshots)
     ///   -ag-open season[:tab]  open the season screen on the menu (tab 0 pass, 1 missions, 2 levels, 3 record)
     ///   -ag-quit-after S   quit S seconds after launch
+    ///   -ag-emulator HOST  use the Firebase emulators on HOST (database 9000, auth 9099) for the Arena
+    ///   -ag-open arena[:tab] | base   open the Arena (0 raid, 1 defense, 2 league, 3 city) or the base editor
+    ///   -ag-city ID        join city ID once the Arena connects
+    ///   -ag-raid           raid the closest opponent (a practice base if none) and steer automatically
+    ///   -ag-raid-practice  practice raid on a training base (works offline) and steer automatically
+    ///   -ag-replay         play the newest replay from the defense log
+    ///   -ag-board N        open the league tab with league N's top 100 expanded
     /// Used to verify builds end to end (QA, performance capture, store screenshots).
     /// </summary>
     public sealed class AutoPilot
@@ -64,8 +71,16 @@ namespace ArmyGrowth
         public int SeasonXp { get; private set; }
         /// <summary>-ag-season: season level to autoplay (0 = campaign).</summary>
         public int SeasonOp { get; private set; }
+        /// <summary>-ag-emulator: Arena against the local Firebase emulators (null = live project).</summary>
+        public string EmulatorHost { get; private set; }
+        public string City { get; private set; }
+        /// <summary>0 none, 1 raid an opponent, 2 practice raid, 3 newest replay.</summary>
+        public int RaidMode { get; private set; }
+        public int Board { get; private set; } = -1;
+        bool raidStarted, cityDone;
+
         /// <summary>Any test flag that changes the profile: such runs use the separate "autopilot" save folder.</summary>
-        public bool Testing => Active || StartLevel > 0 || SeasonOp > 0 || SeasonXp > 0 || ClockOffset != TimeSpan.Zero || openScreen != null;
+        public bool Testing => Active || StartLevel > 0 || SeasonOp > 0 || SeasonXp > 0 || ClockOffset != TimeSpan.Zero || openScreen != null || RaidMode > 0 || EmulatorHost != null;
 
         public AutoPilot(string[] args)
         {
@@ -103,6 +118,12 @@ namespace ArmyGrowth
                                 System.Globalization.DateTimeStyles.None, out var d))
                             ClockOffset = d.Date + DateTime.Now.TimeOfDay - DateTime.Now;
                         break;
+                    case "-ag-emulator": if (i + 1 < args.Length) EmulatorHost = args[i + 1]; break;
+                    case "-ag-city": if (i + 1 < args.Length) City = args[i + 1]; break;
+                    case "-ag-raid": RaidMode = 1; break;
+                    case "-ag-raid-practice": RaidMode = 2; break;
+                    case "-ag-replay": RaidMode = 3; break;
+                    case "-ag-board": if (i + 1 < args.Length && int.TryParse(args[i + 1], out int bt)) Board = bt; break;
                     case "-ag-shot-scale": if (i + 1 < args.Length && int.TryParse(args[i + 1], out int sc)) shotScale = Mathf.Clamp(sc, 1, 4); break;
                 }
             }
@@ -113,7 +134,7 @@ namespace ArmyGrowth
                 Directory.CreateDirectory(shotDir);
             }
             // Keep simulating when the window isn't focused (automated runs launch in the background).
-            if (Active || shotDir != null) Application.runInBackground = true;
+            if (Active || shotDir != null || RaidMode > 0) Application.runInBackground = true;
         }
 
         public static AutoPilot FromCommandLine()
@@ -132,6 +153,12 @@ namespace ArmyGrowth
                 opened = true;
                 gm.Ui.Season.Show();
                 gm.Ui.Season.SelectTab(openTab);
+            }
+            float arenaSteer = ArenaTick(gm, dt);
+            if (gm.Raid != null)
+            {
+                Screenshots(gm, dt);
+                return RaidMode == 1 || RaidMode == 2 ? arenaSteer : playerSteer;
             }
             if (!Active && shotDir == null) return playerSteer;
 
@@ -180,6 +207,88 @@ namespace ArmyGrowth
                 default:
                     return 0f;
             }
+        }
+
+        // ------------------------------------------------------------------ Arena
+
+        float ArenaTick(GameManager gm, float dt)
+        {
+            bool menuReady = gm.State.Current == GameState.Menu && alive > GameManager.SplashSeconds + 0.8f;
+            var arena = gm.Arena;
+            if (menuReady && City != null && !cityDone && arena.Ready)
+            {
+                cityDone = true;
+                arena.SetCity(City, err => Debug.Log("[AutoPilot] city " + City + ": " + (err ?? "ok")));
+            }
+            bool cityReady = City == null || cityDone || alive > 10f;
+            if (menuReady && !opened && (openScreen == "arena" || openScreen == "base") && (arena.Ready || alive > 10f) && cityReady && alive > 4.5f)
+            {
+                opened = true;
+                if (openScreen == "base") gm.Ui.BaseEditor.Show();
+                else
+                {
+                    gm.Ui.Arena.Show((ArenaScreen.Tab)Mathf.Clamp(openTab, 0, 3));
+                    if (Board >= 0) gm.Ui.Arena.ShowBoard(Board);
+                }
+            }
+            if (menuReady && RaidMode > 0 && !raidStarted && gm.Raid == null && (arena.Ready || alive > 10f || RaidMode == 2) && cityReady)
+            {
+                raidStarted = true;
+                if (RaidMode == 2 || !arena.Ready) gm.StartRaid(ArenaService.TrainingBase(1234, gm.Profile.arena.trophies));
+                else if (RaidMode == 1)
+                    arena.FindOpponents((list, err) =>
+                    {
+                        if (list != null && list.Count > 0) gm.StartRaid(list[0]);
+                        else gm.StartRaid(ArenaService.TrainingBase(1234, arena.Trophies));
+                    });
+                else
+                    arena.LoadDefenses((list, err) =>
+                    {
+                        if (list == null || list.Count == 0) { Debug.Log("[AutoPilot] no defenses to replay"); return; }
+                        arena.LoadRaid(list[0].RaidId, (rec, e2) => { if (rec != null) gm.StartReplay(rec); });
+                    });
+            }
+            var raid = gm.Raid;
+            if (raid == null || raid.IsReplay || raid.Ended) return 0f;
+            return RaidSteer(raid, dt);
+        }
+
+        /// <summary>Raid bot: picks the lane with the fewest walls/turrets/traps ahead and the most lures, and sidesteps shell marks.</summary>
+        float RaidSteer(RaidRunner r, float dt)
+        {
+            var sim = r.Sim;
+            int here = RaidSim.LaneOf(sim.X), bestLane = here;
+            float bestScore = float.MinValue;
+            for (int lane = 0; lane < BaseRules.Cols; lane++)
+            {
+                float score = -Mathf.Abs(lane - here) * 0.4f;
+                foreach (var p in sim.Pieces)
+                {
+                    int dz = RaidSim.RowZ(p.Row) - sim.Z;
+                    if (p.Col != lane || dz < 0 || dz > 20000) continue;
+                    float near = dz < 9000 ? 1.6f : 1f;
+                    if (p.IsLure) score += 3f * near;
+                    else if (p.Kind == PieceKind.Minus || p.Kind == PieceKind.Divide) score -= 3f * near;
+                    else if (p.Kind == PieceKind.Mine) score -= 2f * near;
+                }
+                foreach (var s in sim.Structures)
+                {
+                    if (!s.Alive || s.IsHq || s.Col != lane) continue;
+                    int dz = s.Z - sim.Z;
+                    if (dz < -1000 || dz > 20000) continue;
+                    score -= dz < 9000 ? 4f : 2f;
+                }
+                if (score > bestScore) { bestScore = score; bestLane = lane; }
+            }
+            float target = RaidSim.ColX(bestLane) / 1000f;
+            foreach (var sh in sim.Shells)
+                if (Mathf.Abs(sh.X / 1000f - target) < 2.6f && sh.Land - sim.Tick < 20)
+                {
+                    target = sh.X > 0 ? sh.X / 1000f - 4.5f : sh.X / 1000f + 4.5f;
+                    break;
+                }
+            target = Mathf.Clamp(target, -4f, 4f);
+            return Mathf.Clamp(target - r.SteerX, -12f * dt, 12f * dt);
         }
 
         float Steer(LevelRunner r, float dt)
@@ -263,6 +372,9 @@ namespace ArmyGrowth
             string tag = r == null ? gm.State.Current.ToString()
                 : r.Def.IsSeason ? $"S{r.Def.SeasonLevel:00}_{gm.State.Current}" : $"L{r.Def.Number:00}_{gm.State.Current}";
             if (gm.Ui.Season.Visible) tag = "Season";
+            if (gm.Ui.Arena.Visible) tag = "Arena";
+            if (gm.Ui.BaseEditor.Visible) tag = "BaseEditor";
+            if (gm.Raid != null) tag = gm.Raid.IsReplay ? "Replay" : gm.Raid.Ended ? "RaidResult" : "Raid";
             ScreenCapture.CaptureScreenshot(Path.Combine(shotDir, $"{shotIndex++:000}_{tag}.png"), shotScale);
         }
     }

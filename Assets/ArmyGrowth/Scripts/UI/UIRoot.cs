@@ -20,6 +20,9 @@ namespace ArmyGrowth
         public readonly ShopScreen Shop;
         public readonly DailyScreen Daily;
         public readonly SeasonScreen Season;
+        public readonly ArenaScreen Arena;
+        public readonly BaseEditorScreen BaseEditor;
+        public readonly RaidHud RaidHud;
         public readonly AchievementsScreen Awards;
         public readonly SettingsScreen Settings;
         public readonly PauseScreen Pause;
@@ -63,15 +66,18 @@ namespace ArmyGrowth
             Shop = new ShopScreen(this, CanvasRect);
             Daily = new DailyScreen(this, CanvasRect);
             Season = new SeasonScreen(this, CanvasRect);
+            Arena = new ArenaScreen(this, CanvasRect);
+            BaseEditor = new BaseEditorScreen(this, CanvasRect);
             Awards = new AchievementsScreen(this, CanvasRect);
             Settings = new SettingsScreen(this, CanvasRect);
             Pause = new PauseScreen(this, CanvasRect);
             Result = new ResultScreen(this, CanvasRect);
+            RaidHud = new RaidHud(this, CanvasRect);
             Splash = new SplashScreen(this, CanvasRect);
             Dialog = new DialogScreen(this, CanvasRect);
             Ads = new AdOverlay(this, CanvasRect);
             Toast = new Toast(CanvasRect);
-            all = new UIScreen[] { Hud, Tutorial, Menu, Levels, Shop, Daily, Season, Awards, Settings, Pause, Result, Splash, Dialog, Ads };
+            all = new UIScreen[] { Hud, Tutorial, Menu, Levels, Shop, Daily, Season, Arena, BaseEditor, Awards, Settings, Pause, Result, RaidHud, Splash, Dialog, Ads };
         }
 
         public void OnStateChanged(GameState from, GameState to)
@@ -86,7 +92,7 @@ namespace ArmyGrowth
                     Menu.Show();
                     break;
                 case GameState.Playing:
-                    Menu.Hide(); Levels.Hide(); Shop.Hide(); Daily.Hide(); Season.Hide(); Awards.Hide(); Settings.Hide(); Pause.Hide(); Result.Hide();
+                    Menu.Hide(); Levels.Hide(); Shop.Hide(); Daily.Hide(); Season.Hide(); Arena.Hide(); BaseEditor.Hide(); Awards.Hide(); Settings.Hide(); Pause.Hide(); Result.Hide();
                     Hud.Show();
                     break;
                 case GameState.Paused:
@@ -110,10 +116,17 @@ namespace ArmyGrowth
         {
             if (Ads.Visible) return Ads.OnBack();
             if (Dialog.Visible) return Dialog.OnBack();
-            UIScreen[] order = { Settings, Shop, Daily, Season, Awards, Levels, Result, Pause, Menu };
+            if (RaidHud.Visible) return RaidHud.OnBack();
+            UIScreen[] order = { Settings, BaseEditor, Shop, Daily, Season, Arena, Awards, Levels, Result, Pause, Menu };
             foreach (var s in order)
                 if (s.Visible && s.OnBack()) return true;
             return false;
+        }
+
+        /// <summary>A raid takes the whole screen: every menu page goes away (the raid HUD is shown by the caller).</summary>
+        public void HideForRaid()
+        {
+            Menu.Hide(); Levels.Hide(); Shop.Hide(); Daily.Hide(); Season.Hide(); Arena.Hide(); BaseEditor.Hide(); Awards.Hide(); Settings.Hide();
         }
 
         public void ConfirmQuit()

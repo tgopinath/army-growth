@@ -40,6 +40,14 @@ namespace ArmyGrowth
         public bool BonusClaimed { get; private set; }
         public AutoPilot Pilot { get; private set; }
         public AudioManager Audio { get; private set; }
+        /// <summary>Online Arena: raids, ranked league, city clash (Firebase REST; see Online/).</summary>
+        public ArenaService Arena { get; private set; }
+        /// <summary>The raid or replay being played (null otherwise). While set, it replaces the level on screen.</summary>
+        public RaidRunner Raid { get; private set; }
+        public enum RaidSaveState { None, Saving, Saved, Failed }
+        public RaidSaveState RaidSave { get; private set; }
+        public ArenaService.CommitResult LastCommit { get; private set; }
+        RaidParams raidParams;
 
         float resultTimer = -1f;
 
@@ -75,6 +83,7 @@ namespace ArmyGrowth
                 Seasons.Clock = () => DateTime.Now + offset;
             }
             Seasons.Refresh(Profile, Seasons.Clock());
+            Profile.arena.RollTo(League.SeasonId(DateTime.UtcNow + Pilot.ClockOffset), out _);
             if (Pilot.SeasonXp > 0) Profile.season.xp = Pilot.SeasonXp;
             if (Pilot.SeasonOp > 0)
             {
@@ -106,6 +115,17 @@ namespace ArmyGrowth
             State.Changed += (from, to) => Debug.Log($"[ArmyGrowth] State {from} -> {to}");
             State.Changed += Ui.OnStateChanged;
             State.Changed += OnStateChangedAudio;
+            var onlineCfg = Pilot.EmulatorHost != null ? OnlineConfig.Local(Pilot.EmulatorHost) : OnlineConfig.Live;
+            Arena = new ArenaService(onlineCfg, new UnityHttp(), System.IO.Path.Combine(saveDir, onlineCfg.Emulator ? "arena_guest_emulator.json" : "arena_guest.json"), () => Profile);
+            Arena.Changed += () => { if (State.Current == GameState.Menu && Raid == null) Ui.Menu.Refresh(); };
+            // Connect once the menu is up (not during automated offline runs): trophies and the defense dot.
+            bool arenaStarted = false;
+            State.Changed += (from, to) =>
+            {
+                if (to != GameState.Menu || arenaStarted || (Pilot.Testing && Pilot.EmulatorHost == null)) return;
+                arenaStarted = true;
+                Arena.Connect(err => { if (err == null) Arena.LoadDefenses((l, e) => { }); });
+            };
 
             LoadLevel(Profile.currentLevel);
             State.TrySet(GameState.Splash);
@@ -196,7 +216,8 @@ namespace ArmyGrowth
             float steer = Pilot.Tick(this, dt, Touch.SteerDelta);
             Perf.Section("runner");
 
-            switch (State.Current)
+            if (Raid != null) Raid.Tick(dt, steer);
+            else switch (State.Current)
             {
                 case GameState.Splash:
                     Runner.TickIdle(dt);
@@ -230,6 +251,15 @@ namespace ArmyGrowth
         void LateUpdate()
         {
             Perf.Section("render");
+            if (Raid != null)
+            {
+                Rig.Interest = Raid.CrowdPosition.z > RaidSim.HqLine / 1000f - 30f ? Raid.HqPosition : (Vector3?)null;
+                Rig.Tick(Mathf.Min(Time.unscaledDeltaTime, 0.05f), Raid.CrowdPosition, Raid.CrowdRadius);
+                Raid.Render();
+                Perf.Section(null);
+                Perf.WorkStop();
+                return;
+            }
             if (Runner == null) return;
             Rig.Interest = Runner.CameraInterest;
             if (State.Current != GameState.Paused) Rig.Tick(Mathf.Min(Time.unscaledDeltaTime, 0.05f), Runner.Army.Center, Runner.Army.Radius);
@@ -477,6 +507,91 @@ namespace ArmyGrowth
         public void OnGraphicsChanged()
         {
             if (State.Current == GameState.Menu) LoadLevel(Profile.currentLevel);
+        }
+
+        // ------------------------------------------------------------------ Arena raids
+
+        /// <summary>Starts a raid on <paramref name="target"/> (a player's base or a practice base) from the menu.</summary>
+        public void StartRaid(BaseInfo target)
+        {
+            if (State.Current != GameState.Menu || Raid != null || target == null || !BaseRules.IsValid(target.Layout)) return;
+            var loadout = Progression.LoadoutFor(Profile);
+            int seed = unchecked(Environment.TickCount * 31 + (target.Uid ?? "").GetHashCode());
+            raidParams = RaidParams.FromLoadout(loadout, seed);
+            BeginRaid(new RaidRunner(target, raidParams, loadout.Look, Cam));
+        }
+
+        /// <summary>Plays a stored raid on your base (defense log); the raiders wear orange.</summary>
+        public void StartReplay(RaidRecord rec)
+        {
+            if (State.Current != GameState.Menu || Raid != null || rec == null) return;
+            var orange = HumanoidLook.Make(new Color(0.9f, 0.5f, 0.15f), new Color(0.92f, 0.86f, 0.78f), new Color(0.75f, 0.4f, 0.12f), new Color(0.9f, 0.5f, 0.15f));
+            BeginRaid(new RaidRunner(rec, orange, Cam));
+        }
+
+        void BeginRaid(RaidRunner r)
+        {
+            Raid = r;
+            RaidSave = RaidSaveState.None;
+            Raid.Finished += OnRaidFinished;
+            Ui.HideForRaid();
+            Ui.RaidHud.ShowFor(Raid);
+            Rig.Interest = null;
+            Rig.Snap(Raid.CrowdPosition, Raid.CrowdRadius);
+            Audio.PlayMusic(MusicTrack.Battle);
+            DeviceQuality.SetFrameRate(true);
+            Debug.Log($"[ArmyGrowth] Raid start: {(r.IsReplay ? "replay " + r.Record.Id + (r.Verified ? " (verified)" : " (NOT verified)") : r.Target.Name)} troops {r.Sim.Params.Troops} dps {r.Sim.Params.Dps}");
+        }
+
+        void OnRaidFinished(RaidOutcome o)
+        {
+            Debug.Log($"[ArmyGrowth] Raid end: stars {o.Stars} {o.Destruction}% hq {o.HqDestroyed} survivors {o.Survivors} ticks {o.Ticks} hash {o.Hash:x8}");
+            Audio.Play(o.Won ? Sfx.Victory : Sfx.Defeat, 1f, 0f);
+            if (Raid.IsReplay || Raid.Practice) return;
+            if (o.Won) Profile.arena.raidsWon++; else Profile.arena.raidsLost++;
+            CommitRaid();
+        }
+
+        /// <summary>Saves the finished live raid online (again after a failure). Loot is paid once it is saved.</summary>
+        public void CommitRaid()
+        {
+            var r = Raid;
+            if (r == null || r.IsReplay || r.Practice || !r.Ended || RaidSave == RaidSaveState.Saving || RaidSave == RaidSaveState.Saved) return;
+            RaidSave = RaidSaveState.Saving;
+            Ui.RaidHud.ShowResult();
+            void Commit()
+            {
+                Arena.CommitRaid(r.Target, raidParams, r.Inputs, r.Outcome, (err, res) =>
+                {
+                    if (Raid != r) return;
+                    if (err != null) { RaidSave = RaidSaveState.Failed; Ui.RaidHud.ShowResult(); return; }
+                    LastCommit = res;
+                    RaidSave = RaidSaveState.Saved;
+                    Debug.Log($"[ArmyGrowth] Raid saved: {res.RaidId} trophies {res.Delta:+0;-0} -> {res.NewTrophies} loot {res.Loot} city +{res.CityGain}");
+                    if (res.Loot > 0) { Profile.coins += res.Loot; Profile.coinsEarned += res.Loot; Audio.Play(Sfx.Coin, 1f, 0f); }
+                    SaveNow();
+                    Ui.Arena.Invalidate();
+                    Ui.RaidHud.ShowResult();
+                });
+            }
+            if (Arena.Ready) Commit();
+            else Arena.Connect(e => { if (e != null) { RaidSave = RaidSaveState.Failed; Ui.RaidHud.ShowResult(); } else Commit(); });
+        }
+
+        /// <summary>Result card → back to the Arena (menu underneath, preview level rebuilt).</summary>
+        public void LeaveRaid()
+        {
+            if (Raid == null) return;
+            bool replay = Raid.IsReplay;
+            Raid.Dispose();
+            Raid = null;
+            Ui.RaidHud.Hide();
+            LoadLevel(Profile.currentLevel);
+            Audio.PlayMusic(MusicTrack.Menu);
+            DeviceQuality.SetFrameRate(false);
+            SaveNow();
+            Ui.Menu.Show();
+            Ui.Arena.Show(replay ? ArenaScreen.Tab.Defense : ArenaScreen.Tab.Raid);
         }
 
         public void QuitApp()
