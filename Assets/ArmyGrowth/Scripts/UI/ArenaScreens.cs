@@ -353,7 +353,7 @@ namespace ArmyGrowth
             bool held = d.Stars == 0;
             var row = list.AddRow(200f, Color.Lerp(Theme.Card, held ? Theme.Success : Theme.Danger, 0.16f));
             ArenaUi.Label(row, (held ? "HELD vs " : "RAIDED by ") + d.AttackerName, Theme.Body - 12, Color.white, 30f, 18f, 300f, 56f);
-            ArenaUi.Stars(row, d.Stars, new Vector2(0f, 1f), new Vector2(76f, -108f), 46f);
+            ArenaUi.Stars(row, d.Stars, new Vector2(0f, 1f), new Vector2(92f, -112f), 44f);
             bool settled = P.arena.IsSettled(d.RaidId);
             ArenaUi.Label(row, $"{d.Pct}% destroyed · trophies {ArenaUi.Signed(d.Delta)}\n{ArenaUi.Ago(d.Ts, Arena.UtcNow)}{(settled ? "" : " · new")}",
                 Theme.Small - 8, Theme.Muted, 170f, 80f, 300f, 100f).alignment = TextAnchor.UpperLeft;

@@ -197,7 +197,7 @@ namespace ArmyGrowth
 
         public static bool IsValid(string layout) => TryDecode(layout, out var p) && Validate(p) == null;
 
-        /// <summary>The base every new player starts with (valid, 34 points).</summary>
+        /// <summary>The base every new player starts with (valid, 30 of 40 points).</summary>
         public static string Starter => Encode(new List<BasePiece>
         {
             new BasePiece(PieceKind.Minus, 1, 1, 2),

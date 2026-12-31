@@ -134,12 +134,10 @@ namespace ArmyGrowth
         public void Connect(Action<string> done)
         {
             State = Status.Connecting;
-            Debug.Log("[Arena] connecting");
             Changed?.Invoke();
-            Debug.Log("[Arena] ensure guest");
             guest.Ensure(err =>
             {
-                Debug.Log("[Arena] guest: " + (err ?? "ok " + guest.Uid));
+                if (UnityHttp.Verbose) Debug.Log("[Arena] guest: " + (err ?? "ok " + guest.Uid));
                 if (err != null)
                 {
                     Debug.LogWarning("[Arena] sign-in: " + err);
