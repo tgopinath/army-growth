@@ -191,6 +191,7 @@ namespace ArmyGrowth.EditorTools
             PlayerSettings.SetManagedStrippingLevel(android, ManagedStrippingLevel.Low);
             PlayerSettings.Android.renderOutsideSafeArea = true; // full screen; the UI keeps to Screen.safeArea itself
             PlayerSettings.Android.forceInternetPermission = true; // Arena (Firebase REST) and automatic updates
+            PlayerSettings.insecureHttpOption = InsecureHttpOption.DevelopmentOnly; // http only for the local emulators in dev builds
             PlayerSettings.Android.bundleVersionCode = VersionCode;
 
             // The game uses the classic Input Manager (Input.GetTouch / Escape for the back button).

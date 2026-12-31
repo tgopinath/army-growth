@@ -134,10 +134,21 @@ namespace ArmyGrowth
         public void Connect(Action<string> done)
         {
             State = Status.Connecting;
+            Debug.Log("[Arena] connecting");
             Changed?.Invoke();
+            Debug.Log("[Arena] ensure guest");
             guest.Ensure(err =>
             {
-                if (err != null) { State = Status.Offline; LastError = "You're offline"; Changed?.Invoke(); done?.Invoke(err); return; }
+                Debug.Log("[Arena] guest: " + (err ?? "ok " + guest.Uid));
+                if (err != null)
+                {
+                    Debug.LogWarning("[Arena] sign-in: " + err);
+                    State = Status.Offline;
+                    LastError = "You're offline";
+                    Changed?.Invoke();
+                    done?.Invoke(err);
+                    return;
+                }
                 EnsureRating(e1 =>
                 {
                     if (e1 != null) { State = Status.Error; done?.Invoke(e1); return; }

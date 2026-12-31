@@ -115,6 +115,7 @@ namespace ArmyGrowth
             State.Changed += (from, to) => Debug.Log($"[ArmyGrowth] State {from} -> {to}");
             State.Changed += Ui.OnStateChanged;
             State.Changed += OnStateChangedAudio;
+            UnityHttp.Verbose = Pilot.EmulatorHost != null;
             var onlineCfg = Pilot.EmulatorHost != null ? OnlineConfig.Local(Pilot.EmulatorHost) : OnlineConfig.Live;
             Arena = new ArenaService(onlineCfg, new UnityHttp(), System.IO.Path.Combine(saveDir, onlineCfg.Emulator ? "arena_guest_emulator.json" : "arena_guest.json"), () => Profile);
             Arena.Changed += () => { if (State.Current == GameState.Menu && Raid == null) Ui.Menu.Refresh(); };
@@ -189,6 +190,8 @@ namespace ArmyGrowth
         void LoadDef(LevelDef def)
         {
             Runner?.Dispose();
+            Runner = null;
+            if (Raid != null) return; // the raid owns the screen; the menu preview is rebuilt when it ends
             Runner = new LevelRunner(def, Cam, Progression.LoadoutFor(Profile));
             // Collect the previous level's garbage now, inside the load, instead of mid-run.
             System.GC.Collect();
@@ -209,6 +212,7 @@ namespace ArmyGrowth
             Perf.Section("input");
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             State.Tick(dt);
+            UnityHttp.Pump();
             Touch.Tick();
 
             if (Input.GetKeyDown(KeyCode.Escape)) HandleBack();
@@ -531,6 +535,9 @@ namespace ArmyGrowth
 
         void BeginRaid(RaidRunner r)
         {
+            // The menu preview level goes away while the raid owns the screen (LeaveRaid rebuilds it).
+            Runner?.Dispose();
+            Runner = null;
             Raid = r;
             RaidSave = RaidSaveState.None;
             Raid.Finished += OnRaidFinished;

@@ -30,12 +30,20 @@ namespace ArmyGrowth
             ApiKey = ProjectApiKey, DatabaseUrl = ProjectDatabase, AuthBase = "https://", Emulator = false
         };
 
-        /// <summary>Firebase emulators on this machine (database on 9000, auth on 9099), demo project.</summary>
-        public static OnlineConfig Local(string host = "127.0.0.1", string project = "demo-army-growth") => new OnlineConfig
+        /// <summary>
+        /// Firebase emulators, demo project. <paramref name="host"/> is "HOST" (database 9000, auth 9099) or
+        /// "HOST:DBPORT:AUTHPORT" when those ports are taken.
+        /// </summary>
+        public static OnlineConfig Local(string host = "127.0.0.1", string project = "demo-army-growth")
         {
-            ApiKey = "demo-key", DatabaseUrl = $"http://{host}:9000", Namespace = project + "-default-rtdb",
-            AuthBase = $"http://{host}:9099/", Emulator = true
-        };
+            var parts = (host ?? "127.0.0.1").Split(':');
+            string h = parts[0], db = parts.Length > 1 ? parts[1] : "9000", auth = parts.Length > 2 ? parts[2] : "9099";
+            return new OnlineConfig
+            {
+                ApiKey = "demo-key", DatabaseUrl = $"http://{h}:{db}", Namespace = project + "-default-rtdb",
+                AuthBase = $"http://{h}:{auth}/", Emulator = true
+            };
+        }
 
         public string SignUpUrl => AuthBase + "identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + ApiKey;
         public string RefreshUrl => AuthBase + "securetoken.googleapis.com/v1/token?key=" + ApiKey;
@@ -67,13 +75,18 @@ namespace ArmyGrowth
         void Send(string method, string url, string body, Action<HttpResult> done);
     }
 
+    /// <summary>
+    /// UnityWebRequest transport. Finished requests are collected by <see cref="Pump"/>, which the game calls
+    /// every frame (GameManager.Update), so callbacks always run on the main thread at a known point.
+    /// </summary>
     public sealed class UnityHttp : IHttp
     {
         public int TimeoutSeconds = 15;
+        static readonly List<(UnityWebRequest req, Action<HttpResult> done)> pending = new List<(UnityWebRequest, Action<HttpResult>)>();
 
         public void Send(string method, string url, string body, Action<HttpResult> done)
         {
-            UnityWebRequest req;
+            UnityWebRequest req = null;
             try
             {
                 req = new UnityWebRequest(url, method) { downloadHandler = new DownloadHandlerBuffer(), timeout = TimeoutSeconds };
@@ -82,22 +95,40 @@ namespace ArmyGrowth
                     req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body));
                     req.SetRequestHeader("Content-Type", "application/json");
                 }
+                req.SendWebRequest();
             }
             catch (Exception e)
             {
+                // e.g. plain http:// refused by the player settings (only the emulators use http)
+                req?.Dispose();
+                Debug.LogWarning($"[Arena] {method} not sent: {e.Message}");
                 done?.Invoke(new HttpResult { Status = 0, Error = e.Message });
                 return;
             }
-            var op = req.SendWebRequest();
-            op.completed += _ =>
+            pending.Add((req, done));
+            if (Verbose) Debug.Log($"[Arena] -> {method} {new Uri(url).AbsolutePath}");
+        }
+
+        /// <summary>Delivers finished requests. Call once per frame.</summary>
+        /// <summary>Logs every request (dev runs with -ag-emulator).</summary>
+        public static bool Verbose;
+
+        public static void Pump()
+        {
+            for (int i = 0; i < pending.Count; i++)
             {
+                var (req, done) = pending[i];
+                if (!req.isDone) continue;
+                pending.RemoveAt(i--);
                 var r = new HttpResult { Status = req.responseCode, Text = req.downloadHandler?.text, Error = req.error };
                 var date = req.GetResponseHeader("Date");
                 if (!string.IsNullOrEmpty(date) && DateTime.TryParse(date, CultureInfo.InvariantCulture,
                         DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var d)) r.ServerDate = d;
+                string method = req.method;
                 req.Dispose();
+                if (!r.Ok) Debug.LogWarning($"[Arena] {method} {r.Status} {r.Error}");
                 done?.Invoke(r);
-            };
+            }
         }
     }
 
