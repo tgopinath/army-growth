@@ -34,7 +34,17 @@ A free, offline season runs every calendar month (**Menu → SEASON**). The mont
 - **Free pass, 30 tiers.** Season XP comes from every battle (+50 a win, +10 a star, +30 a boss, +15 a loss; season levels +120 a win, +20 a star) and from 3 daily and 3 weekly missions. Rewards are coins, an existing skin (tier 10, coins if already owned), the month's recolour skin (tier 20) and the season's gold badge (tier 30). There is no paid track and no ads.
 - **Reset:** the pass resets when the month changes; the finished season goes into the **Record** tab, and its unclaimed rewards can be claimed for 3 more days. Moving the device clock backwards never resets or re-opens anything.
 
-Not built: raiding other players, ranked leagues and city-wide crowd battles. They need online servers.
+## Arena (online, asynchronous)
+
+**Menu → ARENA** (the red chip under the season banner). No real-time server: everything goes through the Firebase Realtime Database REST API with an anonymous guest per install. The campaign and seasons still work fully offline; practice raids work offline too.
+
+- **Your base:** a 5 × 10 grid in front of your HQ built from the game's own pieces: walls, turrets (lob shells at marked spots), mines, guard squads, red gates (−N, ÷2, ÷3) and free lure gates (+N, ×2). 40 points to spend, at most 3 walls/turrets per row so there is always a way through. Saving publishes a new version online.
+- **Raids:** RAID finds real players' bases near your trophies. Drag to steer your crowd through the base, dodge the red circles and destroy the HQ. Stars: 50% destroyed, HQ down, 100%. Wins pay trophies and coins (in-game coins only, nothing is taken from the defender); each base version can be raided once per raider.
+- **Defense log:** every raid on your base, with a replay. Replays are re-simulated on your phone and must reproduce the raider's claimed result exactly; only verified raids cost you trophies. Each defense pays 25 coins (40 if your base held).
+- **Ranked league:** Bronze, Silver, Gold, Crystal, Master, Champion, Legend by trophies. The league is monthly (UTC month, same month ids as the seasons): trophies above 400 are halved when a month starts, and the league you ended the month in pays coins (plus an existing coin skin from Gold up, coins if owned). Top 100 of every league this month.
+- **City clash:** pick your city from a fixed list of Indian and world cities (no location permission; change once a week). A city's weekly score is the sum of the trophies its members win in raids (Monday to Sunday, UTC); the CITY tab shows the ranking and "your city is #N".
+
+The raid simulation is integer-only with a fixed 30 Hz step and a seeded RNG, so a replay is the same bit for bit on every device. Data layout, rules, costs and anti-cheat limits: [Docs/ARCHITECTURE.md § Arena](Docs/ARCHITECTURE.md#arena-online).
 
 ## Requirements
 
@@ -52,13 +62,14 @@ Not built: raiding other players, ranked leagues and city-wide crowd battles. Th
 ```bash
 ./build_apk.sh      # → Builds/Android/ArmyGrowth.apk
 ./run_tests.sh      # EditMode tests → Builds/test-results.xml
+sh scripts/rules/test-rules.sh   # Arena database rules on the emulator (Node 20+, Java 21)
 ./build_aab.sh      # Play Store bundle → Builds/Android/ArmyGrowth.aab (see Docs/RELEASE.md for signing)
 ```
 
 Development helpers:
 
 - **Army Growth → Export Sound Effects (WAV)** writes all sounds and music to `Exports/Audio/`.
-- `ProjectSetup.BuildMacCommandLine` builds a portrait macOS player for play-testing. Run it with `-ag-level N -ag-autoplay -ag-levels K -ag-shots DIR -ag-quit` to autoplay levels and save screenshots (see `AutoPilot.cs`). Season flags: `-ag-season K` (autoplay season level K), `-ag-date YYYY-MM-DD` (preview another month), `-ag-open season:TAB`, `-ag-season-xp N`, `-ag-quit-after S`.
+- `ProjectSetup.BuildMacCommandLine` builds a portrait macOS player for play-testing. Run it with `-ag-level N -ag-autoplay -ag-levels K -ag-shots DIR -ag-quit` to autoplay levels and save screenshots (see `AutoPilot.cs`). Season flags: `-ag-season K` (autoplay season level K), `-ag-date YYYY-MM-DD` (preview another month), `-ag-open season:TAB`, `-ag-season-xp N`, `-ag-quit-after S`. Arena flags: `-ag-emulator HOST` (local Firebase emulators), `-ag-raid` / `-ag-raid-practice` (autoplay a raid), `-ag-replay` (newest defense replay), `-ag-open arena:TAB` / `-ag-open base`, `-ag-board N`, `-ag-city ID`.
 
 You can also use the in-editor commands **Army Growth → 2. Build Android APK** and **3. Build Android App Bundle (Play Store)**.
 

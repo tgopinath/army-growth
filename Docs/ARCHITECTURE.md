@@ -144,6 +144,62 @@ A defeat is held as `pendingLoss` until the player leaves the defeat screen. Tha
 
 See [PERFORMANCE.md](PERFORMANCE.md): measurements, fixes and the `DeviceQuality` tiers.
 
+## Arena (online)
+
+Code: `Scripts/Online/` (pure rules and the REST client) and `Scripts/UI/ArenaScreens.cs` (Arena hub, base editor, raid HUD). `GameManager` owns one `ArenaService`; while a raid or replay plays, `GameManager.Raid` (a `RaidRunner`) replaces the level on screen and the state machine stays in Menu.
+
+### Deterministic raids
+
+| Piece | Model |
+|---|---|
+| `BaseRules` | Layout string `1:` + 4 characters per piece (kind letter `WTMGSDPX`, column 0–4, row 0–9, value 1–6), canonical row/column order, max 122 characters. Budget 40 points, ≤ 30 pieces, ≤ 4 turrets, ≤ 3 lure gates, ≤ 3 walls/turrets per row, one piece per cell. Checked before publishing and again by every raider on a downloaded base. |
+| `RaidSim` | Integer only: millimetres, ticks (30 Hz), thousandths of a hit point; `DetRng` xorshift32 for turret timing and shell scatter; `ISqrt` for distances (a `Math.Sqrt` guess corrected with integer maths). The crowd runs at 6.3 m/s, steers to an input target (250 mm units), halts at walls/turrets in its lane until it shoots them down, passes gates in its lane once, triggers mines, fights guard squads one for one and shoots the nearest target in a fixed priority. Turrets aim shells where the crowd will be (dodge sideways). 90 s limit. Stars: ≥ 50% destruction, HQ destroyed, 100%. |
+| `RaidInputs` | Steering stored as changes only: one character per value and one or two for the tick gap (≤ 3,000 characters; a typical raid is 50–300). |
+| `RaidRunner` / `RaidView` | Runs as many fixed steps as real time allows (never more than 8 per frame, a long hitch doesn't fast-forward), records inputs, and draws the sim read-only: biome road and props, the campaign's gate visuals, walls/turrets/HQ with health bars, guards and soldiers through `HumanoidRenderer`, shells with pulsing landing marks, the shared `Effects`. |
+
+Determinism review of the existing level code (why raids use their own simulation): `LevelRunner` is stepped with the frame's `deltaTime` (and the tutorial's slow motion), `Army.RenderCap` makes the number of *simulated* soldiers depend on the device's quality tier, and the movement/AI use `Mathf.Exp/Sin/Cos/Atan2` and float maths whose last bits can differ between CPUs and between Mono (editor) and IL2CPP (phones). That is fine for single-player levels but a recorded raid would not replay the same on the defender's phone. `RaidSim` has none of these (a reflection test fails if a float field is ever added to its state), and a pinned golden hash catches accidental rule changes that would break stored replays. Only `RaidParams.FromLoadout` uses floats, once on the raider's phone, and stores the resulting integers in the raid record.
+
+### Transport and cost
+
+Realtime Database REST (instance `gopinath-apps-default-rtdb`) with an anonymous Identity Toolkit guest, via `UnityWebRequest`; no SDK. Firestore was ruled out because its free plan has a 50k reads/day quota shared by many apps and every leaderboard row is a billed read; RTDB bills by downloaded bytes and its rules can check a multi-path write as a whole (raid + log + rating + rate stamp). Nothing polls: data is read when a screen is opened, boards are cached 5 minutes.
+
+Approximate bytes per action: base search 40 bases × ~170 B ≈ 7 KB; raid commit ≈ 1–2 KB up; defense log 30 × ~110 B ≈ 3 KB, each replay ≈ 0.7 KB; league top 100 ≈ 7 KB; city ranking ≈ 2 KB. An active player (5 raids, 2 boards, defenses) is ≈ 60 KB/day, so the free 10 GB/month download covers roughly 5,000 daily players. Storage grows by ≈ 1.2 KB per raid (1 GB ≈ 800k raids); old months' `ag_raids`/`ag_def` can be deleted by an admin script when needed (no Cloud Functions on this project).
+
+### Data layout (all under `ag_*`)
+
+| Path | Written by | Content |
+|---|---|---|
+| `ag_meta/season/{yyyy-MM}` | admin (deploy) | `{a, b}` UTC start/end ms of each league month (rules can't compute calendar months) |
+| `ag_players/{uid}` | owner | `{n, c, w}` generated call sign, city id, week of the last city change |
+| `ag_bases/{uid}` | owner | `{v, l, t, s, n, c, ts}` version, layout, trophies mirror (for matchmaking, indexed), month |
+| `ag_rating/{month}/{uid}` | owner, only via raids | `{t, n, c, lr, p}` trophies (indexed for the top 100), last applied raid, carried-over month |
+| `ag_raids/{attacker}_{defender}_{version}` | raider, once | the full raid: stars, %, HQ, trophy deltas, both trophy counts, loot, layout, replay, end tick, seed/troops/dps, state hash; readable by the two players only |
+| `ag_def/{defender}/{raidId}` | raider, once | log entry (indexed by `ts`); the defender may delete entries |
+| `ag_dapplied/{uid}/{raidId}` | defender, once | `true` (trophies applied) or `false` (replay didn't match) |
+| `ag_rl/{uid}` | owner | `{t, d, n}` last raid time, UTC day, raids that day |
+| `ag_city/{week}/{city}` | members' raids | `{s, lr}` weekly score and the last raid that added to it |
+| `ag_cityc/{raidId}` | raider, once | marks a raid as counted for its city |
+
+### Rules (`scripts/rules/gen-block.mjs` → `firebase/ag.rules.jsonc`)
+
+Owner-only writes everywhere; formats and sizes capped (layout regex, replay ≤ 3,000 characters of a fixed alphabet, call-sign and city-id patterns, `$other` refused). A base version moves only by +1 and only with a changed layout. A raid record is write-once, its id is `attacker_defender_version` (one result per raider and base version), and it must match the defender's live base (version, layout, trophies) and the raider's current rating, carry the server time, a live month and the current UTC week, have stars consistent with destruction/HQ, trophy and loot values inside the league formula's bounds, and arrive in the same write as the defender's log entry, the raider's rating update and the rate stamp (one raid per 20 s, 60 per UTC day). Trophies change only through a raid record (+dt for the raider in that write; the recorded ddt for the defender once, with the `ag_dapplied` mark). A new month's rating starts at ≤ 400 or ≤ half the carry-over above 400. A city score grows only by a member's winning raid, once (`ag_cityc`).
+
+### Anti-cheat limits (no Cloud Functions)
+
+- The rules can't run the simulation, so a modified client can claim any result inside the bounds above. Defenders' phones replay every raid and refuse trophy losses that don't reproduce (marked `false`), but the raider's own gain is not rolled back automatically; a server job (or a Cloud Function on a paid plan) that re-simulates `ag_raids` would close this.
+- A modified client can skip applying its own defense losses (ratings are owner-written).
+- Quitting the app mid-raid leaves no record, so a losing raid can be abandoned (it costs the raider nothing but time; rate limits still apply to saved raids).
+- Coins and loot are local (the save is on the phone), as for the rest of the game.
+- City scores rely on the same raid records, so they inherit these limits; changing city is limited to once a week.
+- The month table (`ag_meta`) must be extended before 2031.
+
+### Deploying (not done; needs the owner)
+
+1. `node scripts/rules/merge-rules.mjs` (reads the live shared rules with the signed-in Firebase CLI, swaps in only the ARMY GROWTH block, checks no other app changed; writes `firebase/.build/database.rules.merged.json`, git-ignored), run `sh scripts/rules/test-rules.sh`, re-read live, then deploy with the `database:set` command it prints.
+2. Seed the month table: `node scripts/rules/season-table.mjs > firebase/.build/ag_meta_season.json` and `npx -y firebase-tools@15 database:update /ag_meta/season firebase/.build/ag_meta_season.json --project gopinath-apps --instance gopinath-apps-default-rtdb`.
+3. Anonymous sign-in must be enabled in the project, and the web API key must accept calls from the Android app (no Android-app key restriction that excludes it).
+4. Ship a new APK/AAB (it now asks for the INTERNET permission).
+
 ## Planned modules (by phase)
 
 | Module | Folder | Phase |
