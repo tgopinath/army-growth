@@ -74,7 +74,7 @@ namespace ArmyGrowth.Tests
         [Test]
         public void Version_IsRelease()
         {
-            Assert.AreEqual("1.1.0", GameConfig.Version);
+            Assert.AreEqual("1.2.0", GameConfig.Version);
         }
 
         [Test]
