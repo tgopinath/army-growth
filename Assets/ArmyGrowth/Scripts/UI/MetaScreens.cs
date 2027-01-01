@@ -15,7 +15,9 @@ namespace ArmyGrowth
             UIKit.Image(Root, Theme.Gradient(new Color(0.08f, 0.16f, 0.36f), Theme.Ink), Color.white, "Background", true).rectTransform.Stretch();
             Safe = UIKit.Rect("Safe", Root).Stretch();
             Safe.gameObject.AddComponent<SafeArea>();
-            UIKit.Text(Safe, title, Theme.H2, Color.white, TextAnchor.MiddleCenter, true).rectTransform
+            var head = UIKit.Text(Safe, title, Theme.H2, Color.white, TextAnchor.MiddleCenter, true);
+            ((Baniantree.LangText)head).Room = 480f; // between BACK and the coins
+            head.rectTransform
                 .Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -60f), new Vector2(560f, 100f));
             var back = UIKit.Button(Safe, "‹ BACK", Theme.Card, () => { Hide(); Ui.Menu.Refresh(); }, Theme.Caption);
             back.GetComponent<RectTransform>().Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(36f, -50f), new Vector2(220f, 110f));
@@ -404,7 +406,7 @@ namespace ArmyGrowth
     /// <summary>Sound, music and vibration toggles plus version and credits.</summary>
     public sealed class SettingsScreen : PageScreen
     {
-        readonly UnityEngine.UI.Button sound, music, vibration, graphics;
+        readonly UnityEngine.UI.Button sound, music, vibration, graphics, language;
 
         public SettingsScreen(UIRoot ui, UnityEngine.Transform parent) : base(ui, parent, "Settings", "SETTINGS")
         {
@@ -419,6 +421,12 @@ namespace ArmyGrowth
                 Ui.Gm.OnGraphicsChanged();
             });
             graphics.GetComponent<UnityEngine.RectTransform>().sizeDelta = new UnityEngine.Vector2(360f, 130f);
+
+            language = Toggle("LANGUAGE", 4, () => Baniantree.LangPicker.Open(Safe, Theme.Success, () => UIKit.PlaySound?.Invoke(Sfx.Click), ShowLanguage));
+            language.GetComponent<UnityEngine.RectTransform>().sizeDelta = new UnityEngine.Vector2(360f, 130f);
+            language.GetComponent<UnityEngine.UI.Image>().color = Theme.Primary;
+            language.name = "Language";
+            ShowLanguage();
 
             var reset = UIKit.Button(Safe, "RESET PROGRESS", Theme.Danger, ConfirmReset, Theme.Caption);
             reset.GetComponent<UnityEngine.RectTransform>().Place(new UnityEngine.Vector2(0.5f, 0f), new UnityEngine.Vector2(0.5f, 0f),
@@ -442,6 +450,8 @@ namespace ArmyGrowth
                 new UnityEngine.Vector2(-40f, 0f), new UnityEngine.Vector2(240f, 130f));
             return btn;
         }
+
+        void ShowLanguage() => Baniantree.LangPicker.ShowName(language.Label());
 
         protected override void OnShow() => Refresh();
 

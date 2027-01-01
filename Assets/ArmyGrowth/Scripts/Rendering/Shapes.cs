@@ -55,31 +55,43 @@ namespace ArmyGrowth
         static TextMesh Configure(GameObject go, string text, float height, Color color, int sortingOrder)
         {
             var tm = go.AddComponent<TextMesh>();
-            tm.font = Font;
+            tm.font = LangFont;
             tm.fontSize = 96;
             tm.characterSize = height / 9.6f;
             tm.anchor = TextAnchor.MiddleCenter;
             tm.alignment = TextAlignment.Center;
             tm.fontStyle = FontStyle.Bold;
-            tm.text = text;
+            tm.text = Baniantree.Lang.T(text);
             tm.color = color;
             var r = go.GetComponent<MeshRenderer>();
-            r.sharedMaterial = Font.material;
+            r.sharedMaterial = LangFont.material;
             r.sortingOrder = sortingOrder;
             r.shadowCastingMode = ShadowCastingMode.Off;
             r.receiveShadows = false;
             return tm;
         }
 
+        /// <summary>The game font, or the bundled one for Chinese, Japanese and Korean.</summary>
+        static Font LangFont => Baniantree.Lang.CurrentFont ?? Font;
+
+        static void SetFont(TextMesh tm)
+        {
+            if (tm.font == LangFont) return;
+            tm.font = LangFont;
+            tm.GetComponent<MeshRenderer>().sharedMaterial = LangFont.material;
+        }
+
         /// <summary>Updates a text created by <see cref="Text"/>, including its shadow copy.</summary>
         public static void SetText(TextMesh tm, string text)
         {
-            if (tm.text == text) return;
-            tm.text = text;
+            text = Baniantree.Lang.T(text);
+            if (tm.text == text && tm.font == LangFont) return;
+            SetFont(tm);
+            tm.text = Baniantree.Lang.T(text);
             if (tm.transform.childCount > 0)
             {
                 var shadow = tm.transform.GetChild(0).GetComponent<TextMesh>();
-                if (shadow != null) shadow.text = text;
+                if (shadow != null) { SetFont(shadow); shadow.text = text; }
             }
         }
     }

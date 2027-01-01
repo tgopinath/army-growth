@@ -85,7 +85,7 @@ namespace ArmyGrowth
         {
             string text = GateMath.Label(g.Def.Op, g.Value, g.Def.Weapon);
             Shapes.SetText(g.Label, text);
-            FitLabel(g.Label, text, g.Width - 0.6f);
+            FitLabel(g.Label, Baniantree.Lang.T(text), g.Width - 0.6f);
             bool power = GateMath.IsPowerUp(g.Def.Op);
             Materials.SetColor(g.Panel, power ? PowerGlass : g.Beneficial ? GoodGlass : BadGlass);
             Materials.SetColor(g.TopBar, power ? PowerFrame : g.Beneficial ? GoodFrame : BadFrame);
@@ -94,11 +94,12 @@ namespace ArmyGrowth
         /// <summary>Scales the label so its longest line fits inside the gate (bold glyph ≈ 0.62 x height).</summary>
         static void FitLabel(TextMesh label, string text, float width)
         {
-            int longest = 0, lines = 1, run = 0;
+            float longest = 0f, run = 0f;
+            int lines = 1;
             foreach (char c in text)
             {
-                if (c == '\n') { lines++; longest = Mathf.Max(longest, run); run = 0; }
-                else run++;
+                if (c == '\n') { lines++; longest = Mathf.Max(longest, run); run = 0f; }
+                else run += c > 0x2e80 ? 1.7f : 1f; // Chinese, Japanese and Korean letters are wider
             }
             longest = Mathf.Max(longest, run);
             float height = Mathf.Min(1.15f, width / Mathf.Max(1f, longest * 0.62f), 2.2f / lines);

@@ -22,6 +22,7 @@ namespace ArmyGrowth
         public static Text Wordmark(Transform parent, int size)
         {
             var t = UIKit.Text(parent, "ARMY\nGROWTH", size, Color.white, TextAnchor.MiddleCenter, true, "Wordmark");
+            if (t is Baniantree.LangText name) name.Fixed = "en";   // the game title stays as it is
             t.lineSpacing = 0.82f;
             var outline = t.gameObject.AddComponent<Outline>();
             outline.effectColor = Theme.PrimaryDeep;

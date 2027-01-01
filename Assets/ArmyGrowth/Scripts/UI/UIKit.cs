@@ -64,7 +64,7 @@ namespace ArmyGrowth
             bool shadow = false, string name = "Text")
         {
             var rt = Rect(name, parent);
-            var t = rt.gameObject.AddComponent<Text>();
+            var t = rt.gameObject.AddComponent<Baniantree.LangText>();
             t.font = Theme.Font;
             t.text = text;
             t.fontSize = size;
